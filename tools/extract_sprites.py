@@ -15,7 +15,7 @@ Modos de recorte del croma:
               vestido verde; Bizcocho: lazos verdes en la solapa). Solo se quita el verde saturado del fondo y el halo del borde; nada de
               despill sobre el cuerpo, que lo volvería marrón.
 """
-import json, sys
+import json, os, sys
 from PIL import Image
 import numpy as np
 from scipy import ndimage as ndi, signal
@@ -288,7 +288,7 @@ V2 = {
         'crouch': ('crouch', [0, 1, 2, 3]), 'cblock': ('crouch', [4, 5]),
         'hpunch': ('hpunch', [0, 0, 1, 2, 3, 0]),
         'victory': ('victory', [0, 2, 2, 2, 0, 2, 2, 3]),  # el frame 1 de la fila pierde al calvo
-        'intro': ('intro', [0, 0, 1, 2, 3, 3]),
+        'intro': ('intro', [1, 1, 2, 2, 3, 3]),        # el primero es el melenudo solo y de espaldas
     }},
     'tiza': {'src': 'tiza2', 'panels': BASE8},
 }
@@ -770,6 +770,26 @@ def add_crouch_punch(name, rows):
     hit2 = compose(base, p[3] if len(p) > 3 else p[-1], cut, 0.5)
     rows['cpunch'] = [guard, hit1, hit2, hit2, hit1, guard]
 
+# Parches a mano para defectos sueltos (un resto de rótulo, una mancha): tools/sprite_patches.json, que se
+# aplica en cada regeneración. Formato: {"<luchador>": {"<anim>_<n>": [op, ...]}}, con op =
+#   {"clear": [x, y, w, h]}               borra un rectángulo (coordenadas del frame recortado, sin escalar)
+#   {"copy": "<anim>_<n>"}                usa otro frame del mismo luchador en su lugar
+PATCHES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprite_patches.json')
+
+def apply_patches(name, rows):
+    if not os.path.exists(PATCHES_FILE): return
+    patches = json.load(open(PATCHES_FILE)).get(name, {})
+    for key, ops in patches.items():
+        anim, _, i = key.rpartition('_'); i = int(i)
+        if anim not in rows or i >= len(rows[anim]): print(f'WARN parche {name}/{key}: no existe'); continue
+        rgba, ax, s = rows[anim][i]
+        for op in ops:
+            if 'copy' in op:
+                a2, _, j = op['copy'].rpartition('_'); rgba, ax, s = rows[a2][int(j)]
+            if 'clear' in op:
+                x, y, w, h = op['clear']; rgba = rgba.copy(); rgba[y:y + h, x:x + w] = 0
+        rows[anim] = rows[anim][:i] + [(rgba, ax, s)] + rows[anim][i + 1:]
+
 def extract(name, cfg, contact_dir=None):
     meta = {'frames': {}, 'anims': {}}
     if name in V2 and name not in ORIGINAL:
@@ -777,6 +797,7 @@ def extract(name, cfg, contact_dir=None):
     else:
         rows, real = {anim: legacy_row(name, cfg, anim) for anim in cfg['rows']}, []
     add_crouch_punch(name, rows)
+    apply_patches(name, rows)
     rows = {a: rows[a] for a in COUNTS if a in rows}
     # cada dibujo se guarda una vez; los frames repetidos apuntan al mismo recorte
     uniq, frame_ref = [], {}
