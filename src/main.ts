@@ -197,8 +197,9 @@ async function boot() {
     else {
       settings.rnd[who] = false;
       if (!settings.twoPlayers) settings.char = id;
-      else if (who === 0) { if (id === settings.char2 && !settings.rnd[1]) settings.char2 = settings.char; settings.char = id; }
-      else { if (id === settings.char && !settings.rnd[0]) settings.char = settings.char2; settings.char2 = id; }
+      // en 2 jugadores se puede repetir luchador: el J2 sale con otros colores
+      else if (who === 0) settings.char = id;
+      else settings.char2 = id;
     }
     if (settings.twoPlayers) settings.pickTurn = who === 0 ? 1 : 0;
   };
@@ -208,7 +209,8 @@ async function boot() {
     const cur = settings.rnd[who] ? 'random' : who === 0 ? settings.char : settings.char2;
     const other = settings.rnd[1 - who] ? 'random' : who === 0 ? settings.char2 : settings.char;
     let i = slots.indexOf(cur);
-    do i = (i + dir + slots.length) % slots.length; while (settings.twoPlayers && slots[i] !== 'random' && slots[i] === other);
+    void other;
+    i = (i + dir + slots.length) % slots.length;
     const id = slots[i];
     if (id === 'random') settings.rnd[who] = true;
     else { settings.rnd[who] = false; if (who === 0) settings.char = id; else settings.char2 = id; }
@@ -232,7 +234,7 @@ async function boot() {
     else if (a === 'mode:cpu') { settings.twoPlayers = false; settings.training = false; audio.play('select'); }
     else if (a === 'mode:2p' || a === 'mode:train') {
       settings.twoPlayers = true; settings.training = a === 'mode:train'; audio.play('select');
-      // no puede repetirse luchador: si coinciden, el J2 pasa al siguiente
+      // al entrar se proponen dos distintos (luego se puede repetir; el J2 sale con otros colores)
       if (settings.char2 === settings.char) settings.char2 = ROSTER[(ROSTER.indexOf(settings.char) + 1) % ROSTER.length];
     }
     else if (a === 'fight') { ladder = []; goVersus(); }
@@ -533,7 +535,7 @@ async function boot() {
     if (FIGHTER_IDS.includes(dc)) settings.char = dc;
     newLadder();
     const vs = params.get('vs') as FighterId;
-    if (FIGHTER_IDS.includes(vs) && vs !== settings.char) ladder = [vs];
+    if (FIGHTER_IDS.includes(vs) && (vs !== settings.char || params.has('train'))) ladder = [vs];
     // &train=1: entrenamiento (con &dummy=N el saco hace QUIETO/AGACHADO/BLOQUEA/SALTA/CPU)
     if (params.has('train')) { settings.training = settings.twoPlayers = true; settings.char2 = ladder[0]; dummy = Number(params.get('dummy') || 0) % DUMMY.length; }
     pickStage(); startFight(); demoAi = new AI(2);

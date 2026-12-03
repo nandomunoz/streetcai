@@ -135,7 +135,7 @@ export class Renderer {
 
   /** Dibuja un frame del atlas con los pies en (sx, sy). */
   /** kx/ky: estirar o aplastar desde los pies (respiración, aterrizaje); alpha: para la estela. */
-  drawSprite(id: string, frame: string, sx: number, sy: number, facing: number, scale = SPRITE_SCALE, flash = 0, kx = 1, ky = 1, alpha = 1) {
+  drawSprite(id: string, frame: string, sx: number, sy: number, facing: number, scale = SPRITE_SCALE, flash = 0, kx = 1, ky = 1, alpha = 1, alt = false) {
     const a = this.assets.atlas[id];
     if (!a) return; // aún descargando
     const fr = a.frames[frame] || a.frames['idle_0'];
@@ -145,6 +145,8 @@ export class Renderer {
     c.translate(Math.round(sx), Math.round(sy));
     c.scale(facing * kx, ky);
     if (alpha < 1) c.globalAlpha = alpha;
+    // colores alternativos (mismo luchador en los dos lados): giro de tono de toda la paleta
+    if (alt) c.filter = 'hue-rotate(150deg) saturate(1.2)';
     c.drawImage(a.img, fr.x, fr.y, fr.w, fr.h, -fr.ax * s, -dh, dw, dh);
     if (flash > 0) {
       const t = this.tctx;
@@ -207,10 +209,11 @@ export class Renderer {
     const ghosty = f.state === 'dash' || f.state === 'airattack' || (f.attacking && (f.isSuper || !!f.move?.low));
     if (ghosty) for (let i = tr.length - 1; i >= 0; i -= 2) {
       const g = tr[i];
-      this.drawSprite(f.def.id, g.frame, g.x - this.camX, GROUND_Y - g.y, g.facing, SPRITE_SCALE, 0, 1, 1, 0.12 + 0.05 * (tr.length - i) / 2);
+      this.drawSprite(f.def.id, g.frame, g.x - this.camX, GROUND_Y - g.y, g.facing, SPRITE_SCALE, 0, 1, 1, 0.12 + 0.05 * (tr.length - i) / 2, f.idx === 1 && m.f[0].def.id === m.f[1].def.id);
     }
     tr.unshift({ x: f.x + ox, y: f.y + hop, frame, facing: f.facing }); if (tr.length > 7) tr.pop();
-    this.drawSprite(f.def.id, frame, sx + ox + jitter, sy - hop, f.facing, SPRITE_SCALE, f.flash / 7, kx, ky);
+    const alt = f.idx === 1 && m.f[0].def.id === m.f[1].def.id;
+    this.drawSprite(f.def.id, frame, sx + ox + jitter, sy - hop, f.facing, SPRITE_SCALE, f.flash / 7, kx, ky, 1, alt);
     if (this.debug) {
       const box = (r: { l: number; r: number; b: number; t: number } | null, col: string) => {
         if (!r) return;
