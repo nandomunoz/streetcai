@@ -55,6 +55,14 @@ npm test         # simulación headless IA contra IA
 npx tsx tests/balance.ts 40   # equilibrio todos contra todos (40 partidas por cruce)
 ```
 
+Herramientas de gráficos (Python): `python -m venv .venv && .venv/bin/pip install -r tools/requirements.txt`.
+
+```bash
+python tools/extract_sprites.py [dir]   # regenera atlas y retratos (con dir: hojas de contactos)
+python tools/extract_sprites.py --check # además avisa de cabezas de otro tamaño, colores raros y frames repetidos
+python tools/compare_sprites.py [id]    # original contra v2 en movimiento -> documentacion/comparar/<id>.webp
+```
+
 Para jugar en el móvil: mismo wifi, abrir `http://<IP-del-PC>:5173`. Se puede añadir a la pantalla de inicio (PWA).
 
 ## Móvil

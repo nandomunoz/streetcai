@@ -18,6 +18,12 @@ export interface GameEvent {
   x: number; y: number; heavy?: boolean; kick?: boolean; who?: number;
 }
 
+/** Frames que el renderer y las pantallas piden sin pasar por Fighter.frame() (el test de atlas los comprueba). */
+export const RENDER_FRAMES = [
+  ...Array.from({ length: 8 }, (_, i) => `victory_${i}`), ...Array.from({ length: 8 }, (_, i) => `walk_${i}`),
+  ...Array.from({ length: 8 }, (_, i) => `idle_${i}`), 'ko_4',
+];
+
 export interface Rect { l: number; r: number; b: number; t: number }
 export const overlap = (a: Rect, b: Rect) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
 

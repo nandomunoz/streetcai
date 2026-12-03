@@ -237,6 +237,10 @@ TARGET = {
     'tiza': {'idle': 155.2, 'walk': 162.1, 'punch': 135.0, 'kick': 135.0, 'jump': 109.5, 'jumpkick': 109.5, 'hit': 123.0},
 }
 # anims: nombre del juego -> (grupo de la lámina, índices de sus frames). Sin entrada: el grupo tal cual.
+# Para volver a la lámina original de un luchador entero basta con añadirlo a ORIGINAL (su entrada en V2 se
+# ignora). Para una sola fila, ponerla en 'legacy'. tools/compare_sprites.py enseña las dos versiones en
+# movimiento para decidirlo.
+ORIGINAL = set()
 V2 = {
     # Alba trae filas nuevas (agacharse/bloqueo, golpe fuerte, MAREJADA, victoria y entrada). Su patada
     # nueva sale agachada, así que la patada sigue saliendo de la lámina original ('legacy').
@@ -409,13 +413,13 @@ def _gray(rgba):
     a = rgba[..., 3:4] / 255.0
     return (rgba[..., :3] * a + 128 * (1 - a)).mean(2)
 
-def head_scale(frame, tpl, guess):
+def head_scale(frame, tpl, guess, span=(0.72, 1.3)):
     """Escala a la que la cabeza de 'frame' mide lo mismo que la plantilla 'tpl' (la cabeza del reposo, ya a
     su tamaño de juego). Prueba escalas alrededor de 'guess' y se queda con la que mejor casa (correlación
     normalizada). Devuelve (parecido 0-1, escala)."""
     t = tpl - tpl.mean(); ones = np.ones_like(t); tt = (t * t).sum()
     best = (-1.0, guess)
-    for s in np.arange(guess * 0.72, guess * 1.3, 0.02):
+    for s in np.arange(guess * span[0], guess * span[1], 0.02):
         F = Image.fromarray(frame, 'RGBA')
         F = F.resize((max(1, round(F.width * s)), max(1, round(F.height * s))), Image.LANCZOS)
         g = _gray(np.array(F).astype(float))
@@ -557,6 +561,7 @@ def v2_rows(name, cfg, v2, raw_dir=None):
             print(f'WARN {name}/{anim}: {len(fr)} frames y el juego usa {count}')
         rows[anim] = fr
         if anim not in BASE8: real.append(anim)
+    legacy_names = set(legacy)
     hs = lambda a: [f[0].shape[0] for f in rows[a]]
     scale = {}
     for anim in rows:
@@ -574,9 +579,12 @@ def v2_rows(name, cfg, v2, raw_dir=None):
     idle = (leg['idle'][0][0], leg['idle'][0][2]) if 'idle' in leg else (rows['idle'][0][0], scale['idle'])
     tpl = head_template(*idle)
     sure = {}
+    for anim, fr in leg.items():
+        if anim in ('idle', 'walk'): continue
+        rows[anim] = [(rgba, ax) for rgba, ax, s in fr]; scale[anim] = fr[0][2]
     for anim, refs in HEAD_REFS.items():
         if anim not in rows: continue
-        got = [head_scale(rows[anim][i][0], tpl, scale[anim]) for i in refs]
+        got = [head_scale(rows[anim][i][0], tpl, scale[anim]) for i in refs if i < len(rows[anim])]
         ok = [s for v, s in got if v >= 0.6]
         if ok: sure[anim] = float(np.median(ok))
     base = [sure[a] for a in ('punch', 'kick', 'jump', 'jumpkick', 'hit') if a in sure]
@@ -586,10 +594,44 @@ def v2_rows(name, cfg, v2, raw_dir=None):
     if 'cblock' in rows: scale['cblock'] = scale['crouch']
     if 'ko' in rows: scale['ko'] = scale['hit']
     out = {a: [(rgba, ax, round(float(scale[a]), 3)) for rgba, ax in fr] for a, fr in rows.items()}
-    out.update(leg)
+    for a in ('idle', 'walk'):
+        if a in leg: out[a] = leg[a]
+    if CHECK:
+        check_rows(name, out, tpl)
     print(name, 'por cabeza:', sorted(sure))
     print(name, 'escalas', {a: round(float(s), 2) for a, s in scale.items()})
     return out, real
+
+CHECK = '--check' in sys.argv
+
+def _mean_rgb(rgba):
+    a = rgba[..., 3] > 0
+    return rgba[..., :3][a].astype(float).mean(0)
+
+def check_rows(name, rows, tpl):
+    """Avisos de coherencia (python tools/extract_sprites.py --check): lo que una IA de imágenes suele hacer
+    mal dentro de una fila. Cabeza de otro tamaño (o irreconocible), ropa de otro color medio y frames
+    repetidos de más."""
+    ref = _mean_rgb(rows['idle'][0][0])
+    for anim, fr in rows.items():
+        if anim in ('ko',): continue
+        for i, (rgba, ax, s) in enumerate(fr):
+            d = float(np.abs(_mean_rgb(rgba) - ref).sum())
+            if d > 75:
+                print(f'CHECK {name}/{anim}_{i}: color medio muy distinto del reposo ({d:.0f})')
+        if anim in HEAD_REFS:
+            # solo en los frames de guardia (en una patada la cabeza se inclina y no se reconoce, y es normal)
+            for i in HEAD_REFS[anim]:
+                if i >= len(fr): continue
+                rgba, ax, s = fr[i]
+                v, hs = head_scale(rgba, tpl, s, (0.86, 1.16))
+                if v < 0.5:
+                    print(f'CHECK {name}/{anim}_{i}: no se reconoce la cabeza del reposo (parecido {v:.2f})')
+                elif abs(hs / s - 1) > 0.1:
+                    print(f'CHECK {name}/{anim}_{i}: la cabeza sale un {abs(hs / s - 1) * 100:.0f} % más {"grande" if hs < s else "pequeña"}')
+        uniq = len({id(f[0]) for f in fr})
+        if len(fr) >= 6 and uniq <= len(fr) // 2:
+            print(f'CHECK {name}/{anim}: solo {uniq} dibujos distintos para {len(fr)} frames')
 
 def legacy_row(name, cfg, anim):
     src, y0, y1, x0, x1, n, scale = cfg['rows'][anim]
@@ -600,7 +642,7 @@ def legacy_row(name, cfg, anim):
 
 def extract(name, cfg, contact_dir=None):
     meta = {'frames': {}, 'anims': {}}
-    if name in V2:
+    if name in V2 and name not in ORIGINAL:
         rows, real = v2_rows(name, cfg, V2[name], contact_dir)
     else:
         rows, real = {anim: legacy_row(name, cfg, anim) for anim in cfg['rows']}, []
@@ -663,7 +705,8 @@ def extract(name, cfg, contact_dir=None):
     print(name, 'atlas', atlas.size, len(uniq), 'dibujos', len(frame_ref), 'frames', 'propias:', real)
 
 if __name__ == '__main__':
-    cd = sys.argv[1] if len(sys.argv) > 1 else None
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    cd = args[0] if args else None
     for n, c in FIGHTERS.items():
         extract(n, c, cd)
     # Escenarios. El juego dibuja la parte inferior de la imagen a 720 px de ancho, así que el
