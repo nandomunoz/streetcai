@@ -22,6 +22,9 @@ export class Renderer {
   private parts: Particle[] = [];
   private pops: Pop[] = [];
   private trail: [Ghost[], Ghost[]] = [[], []];
+  /** Vida del escenario: palomas en el suelo que echan a volar al acercarse un luchador, y papelillos de carnaval. */
+  private pigeons: { x: number; y: number; vx: number; vy: number; ph: number; fly: boolean; c: string }[] = [];
+  private papel: { x: number; y: number; vx: number; ph: number; c: string }[] = [];
   private petals: Petal[] = [];
   private gulls: Gull[] = [];
   /** Escenario que se dibuja de fondo (los menús usan la Plaza). */
@@ -88,6 +91,55 @@ export class Renderer {
   /** Ambiente del escenario: pétalos en la Plaza, gaviotas en la Caleta. */
   drawAmbient() {
     if (STAGES[this.stage].ambient === 'gulls') this.drawGulls(); else this.drawPetals();
+  }
+
+  private drawLife(m: Match) {
+    const c = this.ctx, st = this.stage;
+    const street = st !== 'caleta' && st !== 'zonafranca';
+    if (street && !this.pigeons.length) {
+      const cols = ['#8a8f9c', '#a3a7b2', '#6f7380', '#b9b2a6'];
+      for (let i = 0; i < 6; i++) this.pigeons.push({ x: 20 + Math.random() * (STAGE_W - 40), y: 0, vx: 0, vy: 0, ph: Math.random() * 6, fly: false, c: cols[i % cols.length] });
+    }
+    for (const p of this.pigeons) {
+      p.ph += 0.1;
+      if (!p.fly) {
+        // picotean y dan pasitos; se asustan si un luchador se acerca o hay un golpe fuerte
+        if (Math.random() < 0.01) p.vx = (Math.random() - 0.5) * 0.6;
+        p.x += p.vx * 0.3;
+        if (m.f.some((f) => Math.abs(f.x - p.x) < 55) || m.shake > 4) { p.fly = true; p.vx = (p.x < m.f[0].x + m.f[1].x - p.x ? -1 : 1) * (1.5 + Math.random()); p.vy = 1.6 + Math.random(); }
+      } else { p.x += p.vx; p.y += p.vy; p.vy += 0.02; }
+      if (p.fly && (p.y > 260 || p.x < -40 || p.x > STAGE_W + 40)) {
+        // otra paloma aterriza lejos de los luchadores
+        p.fly = false; p.y = 0; p.vx = 0;
+        const far = m.f[0].x < STAGE_W / 2 && m.f[1].x < STAGE_W / 2 ? STAGE_W - 60 : 60;
+        p.x = far + (Math.random() - 0.5) * 80;
+      }
+      const x = Math.round(p.x - this.camX), y = Math.round(GROUND_Y - 2 - p.y), d = p.vx < 0 ? -1 : 1;
+      if (x < -20 || x > VW + 20) continue;
+      c.fillStyle = p.c;
+      if (!p.fly) {
+        const peck = Math.sin(p.ph * 0.7) > 0.8 ? 2 : 0;
+        c.beginPath(); c.ellipse(x, y - 4, 5, 3.2, 0, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(x + d * 4, y - 7 + peck, 2.2, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#e0a040'; c.fillRect(x + d * 6 - (d < 0 ? 1 : 0), y - 7 + peck, 1.5, 1);
+        c.fillStyle = '#c04a3a'; c.fillRect(x - 1, y - 1, 1, 2); c.fillRect(x + 1, y - 1, 1, 2);
+      } else {
+        const flap = Math.sin(p.ph * 3) * 4;
+        c.beginPath(); c.ellipse(x, y, 4.5, 2.5, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = p.c; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(x - 6, y - flap); c.lineTo(x, y); c.lineTo(x + 6, y - flap); c.stroke();
+      }
+    }
+    // carnaval en el Falla y en la plaza del Tío de la Tiza: papelillos que caen
+    if (st === 'falla' || st === 'tiza') {
+      const cols = ['#ff3b6b', '#ffd800', '#2fd08a', '#3cb8ff', '#ffffff', '#c58bff'];
+      if (this.papel.length < 60 && this.time % 2 === 0) this.papel.push({ x: Math.random() * VW, y: -4, vx: (Math.random() - 0.5) * 0.4, ph: Math.random() * 6, c: cols[this.papel.length % cols.length] });
+      for (const q of this.papel) {
+        q.ph += 0.12; q.y += 0.7; q.x += q.vx + Math.sin(q.ph) * 0.4;
+        if (q.y > GROUND_Y + 6) { q.y = -4; q.x = Math.random() * VW; }
+        c.fillStyle = q.c; c.fillRect(Math.round(q.x), Math.round(q.y), 3, Math.sin(q.ph * 2) > 0 ? 4 : 1);
+      }
+    }
   }
 
   private drawGulls() {
@@ -581,6 +633,7 @@ export class Renderer {
       c.globalAlpha = 1;
     }
     this.drawAmbient();
+    this.drawLife(m);
     // el que ataca se dibuja encima
     const order = m.f[0].attacking && !m.f[1].attacking ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighter(m.f[i], m);
@@ -608,5 +661,5 @@ export class Renderer {
     }
   }
 
-  resetFight() { this.parts = []; this.pops = []; this.trail = [[], []]; this.shownHp = [1, 1]; this.camX = (STAGE_W - VW) / 2; }
+  resetFight() { this.pigeons = []; this.papel = []; this.parts = []; this.pops = []; this.trail = [[], []]; this.shownHp = [1, 1]; this.camX = (STAGE_W - VW) / 2; }
 }
