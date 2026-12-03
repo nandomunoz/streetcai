@@ -19,6 +19,11 @@ export class Match {
   phaseT = 0;
   round = 1;
   timer = ROUND_TIME;
+  /** Rounds que hay que ganar y segundos por round (0 = sin reloj); se pueden cambiar antes del primer step. */
+  roundsToWin = ROUNDS_TO_WIN;
+  roundTime = ROUND_TIME;
+  /** Supervivencia: vida con la que empieza el J1 (se arrastra de un combate a otro). */
+  startHp0 = 0;
   private tick = 0;
   hitstop = 0;
   /** Congelación dramática al lanzar un súper. */
@@ -47,13 +52,21 @@ export class Match {
     this.startRound();
   }
 
+  /** Aplica la configuración (rounds, tiempo, vida inicial) al round que ya está preparado. */
+  configure(o: { roundsToWin?: number; roundTime?: number; startHp0?: number }) {
+    Object.assign(this, o);
+    this.timer = this.roundTime || 99;
+    if (this.startHp0 > 0) this.f[0].hp = Math.min(this.f[0].def.maxHp, this.startHp0);
+  }
+
   private roundsStarted = 0;
   private startRound() {
     if (this.roundsStarted++ > 0) this.onRound?.(this);
     this.f[0].reset(STAGE_W / 2 - 110, 1);
     this.f[1].reset(STAGE_W / 2 + 110, -1);
     this.projectiles = [];
-    this.timer = ROUND_TIME; this.tick = 0; this.phase = 'intro'; this.phaseT = 0;
+    this.timer = this.roundTime || 99; this.tick = 0;
+    if (this.startHp0 > 0) this.f[0].hp = Math.min(this.f[0].def.maxHp, this.startHp0); this.phase = 'intro'; this.phaseT = 0;
     this.roundWinner = -1; this.perfect = false; this.hitstop = 0; this.combo = [0, 0]; this.comboDmg = [0, 0]; this.firstHit = false;
   }
 
@@ -96,9 +109,9 @@ export class Match {
     this.updateProjectiles();
 
     if (fighting) {
-      if (this.training) {
+      if (this.training || this.roundTime === 0) {
         this.timer = 99;
-        for (const f of this.f) if (f.hp < f.def.maxHp && this.combo[1 - f.idx] === 0 && !f.isDown && f.state !== 'hit') f.hp = Math.min(f.def.maxHp, f.hp + 2);
+        if (this.training) for (const f of this.f) if (f.hp < f.def.maxHp && this.combo[1 - f.idx] === 0 && !f.isDown && f.state !== 'hit') f.hp = Math.min(f.def.maxHp, f.hp + 2);
       } else if (++this.tick >= 60) { this.tick = 0; this.timer = Math.max(0, this.timer - 1); }
       const dead = this.f.map((x) => x.hp <= 0);
       if (dead[0] || dead[1]) this.endRound(dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0, 'K.O.');
@@ -111,7 +124,7 @@ export class Match {
       if (this.phaseT >= 80 && w >= 0 && this.f[w].actionable) this.f[w].setState('victory');
       if (this.phaseT === 80) this.message = w < 0 ? 'EMPATE' : this.perfect ? '¡PERFECTO!' : `${this.f[w].def.name} GANA`;
       if (this.phaseT >= 230) {
-        if (w >= 0 && this.f[w].wins >= ROUNDS_TO_WIN) { this.phase = 'matchEnd'; this.matchWinner = w; this.message = ''; }
+        if (w >= 0 && this.f[w].wins >= this.roundsToWin) { this.phase = 'matchEnd'; this.matchWinner = w; this.message = ''; }
         else { if (w >= 0) this.round++; this.startRound(); }
       }
     }

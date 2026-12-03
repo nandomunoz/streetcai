@@ -52,7 +52,7 @@ async function boot() {
   const audio = new AudioManager();
   audio.loadVoices(voiceIds);
   const fighterVoices = (...ids: FighterId[]) => audio.loadVoices(ids.flatMap((a) => [`win_${a}`, `super_${a}`]));
-  const settings: Settings = { char: 'chapa', char2: 'ares', difficulty: 1, twoPlayers: false, training: false, pickTurn: 0, stage: 'home', rnd: [false, false] };
+  const settings: Settings = { char: 'chapa', char2: 'ares', difficulty: 1, twoPlayers: false, training: false, survival: false, rounds: 2, time: 99, pickTurn: 0, stage: 'home', rnd: [false, false] };
   // Entrenamiento: qué hace el saco de boxeo (el J2)
   const DUMMY = ['QUIETO', 'AGACHADO', 'BLOQUEA', 'SALTA', 'CPU'] as const;
   let dummy = 0, dummyAi: AI | null = null, lastMove = '';
@@ -65,6 +65,10 @@ async function boot() {
     else if (DUMMY[dummy] === 'CPU') return (dummyAi ??= new AI(1)).next(me, opp, m.projectiles);
     return inp;
   };
+  try { const o = JSON.parse(localStorage.getItem('sc-opts') || '{}'); if (o.rounds) settings.rounds = o.rounds; if (o.time !== undefined) settings.time = o.time; } catch { /* */ }
+  const saveOpts = () => { try { localStorage.setItem('sc-opts', JSON.stringify({ rounds: settings.rounds, time: settings.time })); } catch { /* */ } };
+  // Supervivencia: vida que se arrastra y rivales vencidos
+  let survHp = 0, survWins = 0;
   let fightStage: StageId = 'plaza';
   const pickStage = () => {
     fightStage = settings.stage === 'random' ? STAGE_IDS[Math.floor(Math.random() * STAGE_IDS.length)]
@@ -134,6 +138,8 @@ async function boot() {
     if (r0 && a === b) a = roll(b);
     match = new Match(FIGHTERS[a], FIGHTERS[b]);
     match.training = settings.training;
+    const surv = settings.survival && !settings.twoPlayers;
+    match.configure({ roundsToWin: surv ? 1 : settings.rounds, roundTime: settings.time, startHp0: surv ? survHp : 0 });
     if (settings.training) { r.debug = true; lastMove = ''; }
     if (r0 || r1) match.onRound = (m) => {
       if (r0) m.f[0].def = FIGHTERS[roll(m.f[1].def.id, m.f[0].def.id)];
@@ -231,13 +237,15 @@ async function boot() {
     if (a.startsWith('char:')) { pick(a.slice(5) as FighterId | 'random'); audio.play('select'); }
     else if (a.startsWith('diff:')) { settings.difficulty = Number(a.slice(5)) as Difficulty; settings.twoPlayers = false; settings.training = false; audio.play('select'); }
     else if (a.startsWith('stage:')) { settings.stage = a.slice(6) as Settings['stage']; audio.play('select'); }
-    else if (a === 'mode:cpu') { settings.twoPlayers = false; settings.training = false; audio.play('select'); }
+    else if (a === 'mode:cpu' || a === 'mode:surv') { settings.twoPlayers = false; settings.training = false; settings.survival = a === 'mode:surv'; audio.play('select'); }
+    else if (a === 'opt:rounds') { settings.rounds = settings.rounds % 3 + 1; saveOpts(); audio.play('select'); }
+    else if (a === 'opt:time') { settings.time = settings.time === 99 ? 60 : settings.time === 60 ? 0 : 99; saveOpts(); audio.play('select'); }
     else if (a === 'mode:2p' || a === 'mode:train') {
-      settings.twoPlayers = true; settings.training = a === 'mode:train'; audio.play('select');
+      settings.twoPlayers = true; settings.training = a === 'mode:train'; settings.survival = false; audio.play('select');
       // al entrar se proponen dos distintos (luego se puede repetir; el J2 sale con otros colores)
       if (settings.char2 === settings.char) settings.char2 = ROSTER[(ROSTER.indexOf(settings.char) + 1) % ROSTER.length];
     }
-    else if (a === 'fight') { ladder = []; goVersus(); }
+    else if (a === 'fight') { ladder = []; survHp = 0; survWins = 0; goVersus(); }
     else if (a === 'arcade:next') { if (stage < ladder.length - 1) { stage++; goVersus(); } }
     else if (a === 'skip') { if (screen === 'versus' && vsT > 20 && fightReady()) startFight(); }
     else if (a === 'menu') { paused = false; audio.play('select'); setScreen('select'); }
@@ -448,7 +456,16 @@ async function boot() {
       if (demoMode) { if (endT > 120) endDemo(); return; }
       if (endT > 50) {
         // Si pierde un humano (contra la CPU, o cualquiera en 2 jugadores): ¿CONTINUE?
-        if (settings.twoPlayers || m.matchWinner === 1) startContinue();
+        if (settings.survival && !settings.twoPlayers) {
+          // supervivencia: si gana, recupera un poco y sigue con otro rival; si pierde, se acabó
+          if (m.matchWinner === 0) {
+            survWins++; survHp = Math.min(m.f[0].def.maxHp, m.f[0].hp + m.f[0].def.maxHp * 0.25);
+            stage++;
+            if (stage >= ladder.length) { const pool = ROSTER.filter((id) => id !== settings.char && id !== ladder[stage - 1]); ladder.push(pool[Math.floor(Math.random() * pool.length)]); }
+            goVersus();
+          } else { startContinue(); gameOver(); }
+        }
+        else if (settings.twoPlayers || m.matchWinner === 1) startContinue();
         else {
           setScreen('result');
           if (stage >= ladder.length - 1) { audio.voice('champion'); champT = 1; recordPos = saveRecord(settings.char, arcadeScore); }
@@ -500,8 +517,9 @@ async function boot() {
     } else if (screen === 'continue' && match) {
       const w = match.matchWinner < 0 ? 1 : match.matchWinner;
       drawContinue(r, match.f[w].def.id, match.f[1 - w].def.id, quote, contT, overT, touch);
+      if (settings.survival && !settings.twoPlayers) r.text(`SUPERVIVENCIA: ${survWins} RIVALES VENCIDOS`, VW / 2, 40, 9, '#ffd800', 'center');
     } else if (screen === 'versus') {
-      const sub = settings.training ? 'ENTRENAMIENTO' : settings.twoPlayers ? 'J1  VS  J2' : rivalId() === BOSS ? '¡JEFE FINAL!' : `RIVAL ${stage + 1} DE ${ladder.length}`;
+      const sub = settings.training ? 'ENTRENAMIENTO' : settings.survival && !settings.twoPlayers ? `SUPERVIVENCIA · RIVAL ${survWins + 1}` : settings.twoPlayers ? 'J1  VS  J2' : rivalId() === BOSS ? '¡JEFE FINAL!' : `RIVAL ${stage + 1} DE ${ladder.length}`;
       const help = touch ? ['JOYSTICK MOVER - P/K FLOJOS - PF/KF FUERTES - SP ESPECIAL', 'ATRAS = BLOQUEAR - DOBLE TOQUE = DASH - BARRA LLENA + SP = SUPER']
         : settings.twoPlayers ? ['1P: WASD + F/G FLOJOS - T/Y FUERTES - R BLOQUEO - H ESPECIAL', '2P: FLECHAS + J/K FLOJOS - U/I FUERTES - O BLOQUEO - L ESPECIAL']
         : ['WASD/FLECHAS MOVER - F/G FLOJOS - T/Y FUERTES - R BLOQUEO - H ESPECIAL', 'ATRAS = BLOQUEAR - DOBLE TOQUE = DASH - BARRA LLENA + ESPECIAL = SUPER - ESC PAUSA'];
@@ -582,7 +600,7 @@ async function boot() {
     setScreen('title'); openStaff(); if (params.has('st')) staffT = Number(params.get('st'));
   } else if (params.get('screen') === 'demo') {
     startDemo();
-  } else if (params.has('screen')) { if (params.has('2p')) settings.twoPlayers = true; setScreen(params.get('screen') as Screen); }
+  } else if (params.has('screen')) { if (params.has('2p')) settings.twoPlayers = true; if (params.has('surv')) settings.survival = true; setScreen(params.get('screen') as Screen); draw(); }
   else setScreen('title');
   if (params.has('debug')) r.debug = true;
   if (params.has('introAt')) freezeTitleIntro(Number(params.get('introAt')));

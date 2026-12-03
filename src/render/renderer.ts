@@ -1,6 +1,6 @@
 // Render del combate: escenario, luchadores, efectos y HUD. Solo lee el estado del Match.
 import { Assets } from '../engine/assets';
-import { GROUND_Y, ROUNDS_TO_WIN, SPRITE_SCALE, STAGES, STAGE_W, StageId, VH, VW , ProjKind } from '../game/data';
+import { GROUND_Y, SPRITE_SCALE, STAGES, STAGE_W, StageId, VH, VW , ProjKind } from '../game/data';
 import { Fighter, GameEvent } from '../game/fighter';
 import { Match } from '../game/match';
 
@@ -527,7 +527,7 @@ export class Renderer {
       const lx = Math.max(62, f.def.name.length * 8 + 6);
       this.text(labels[i], i === 0 ? x0 + lx : x0 + barW - lx, y + barH + 20, 6, i === 0 ? '#ffb400' : '#3cb8ff', i === 0 ? 'left' : 'right');
       // victorias
-      for (let k = 0; k < ROUNDS_TO_WIN; k++) {
+      for (let k = 0; k < m.roundsToWin; k++) {
         const wx = i === 0 ? inner - 100 - k * 12 : inner + 100 + k * 12;
         c.fillStyle = '#000'; c.fillRect(wx - 5, y + barH + 2, 10, 10);
         c.fillStyle = k < f.wins ? '#ffd800' : '#3a3a4a'; c.fillRect(wx - 4, y + barH + 3, 8, 8);
@@ -551,7 +551,7 @@ export class Renderer {
     c.fillStyle = '#000'; c.fillRect(VW / 2 - 24, y - 8, 48, 32);
     c.fillStyle = '#1b1b2e'; c.fillRect(VW / 2 - 22, y - 6, 44, 28);
     const urgent = m.timer <= 10 && Math.floor(this.time / 15) % 2 === 0;
-    this.text(String(m.timer).padStart(2, '0'), VW / 2 + 1, y + 9, 18, urgent ? '#ff3b1f' : '#ffd800');
+    this.text(m.roundTime === 0 && !m.training ? '--' : String(m.timer).padStart(2, '0'), VW / 2 + 1, y + 9, 18, urgent && m.roundTime !== 0 ? '#ff3b1f' : '#ffd800');
     this.text(`ROUND ${m.round}`, VW / 2, y + 36, 6, '#fff');
 
     if (m.message) {

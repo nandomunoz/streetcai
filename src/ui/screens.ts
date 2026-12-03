@@ -8,6 +8,10 @@ export interface Settings {
   difficulty: Difficulty; twoPlayers: boolean;
   /** Entrenamiento: se eligen dos luchadores como en 2 jugadores, pero el J2 es un saco de boxeo. */
   training: boolean;
+  /** Supervivencia: rivales sin fin a un round, con la vida arrastrada de un combate a otro. */
+  survival: boolean;
+  /** Rounds que hay que ganar (1, 2 o 3) y segundos por round (0 = sin reloj). */
+  rounds: number; time: number;
   /** En 2 jugadores con ratón/táctil: a quién asigna el siguiente toque en un retrato. */
   pickTurn: 0 | 1;
   /** Jugadores que han elegido AL AZAR (J1, J2): les toca un luchador distinto en cada round. */
@@ -232,13 +236,22 @@ export function selectButtons(s: Settings): Button[] {
   });
   let y = OPT_Y + 14;
   const opt = (label: string, action: string, on: boolean) => { b.push({ x: OPT_X, y, w: OPT_W, h: 13, label, action, on, kind: 'opt' }); y += 15; };
-  opt('1P ARCADE', 'mode:cpu', !s.twoPlayers);
+  // dos opciones en la misma fila (media anchura cada una)
+  const pair = (l1: string, a1: string, on1: boolean, l2: string, a2: string, on2: boolean) => {
+    const w = (OPT_W - 4) / 2;
+    b.push({ x: OPT_X, y, w, h: 13, label: l1, action: a1, on: on1, kind: 'opt' });
+    b.push({ x: OPT_X + w + 4, y, w, h: 13, label: l2, action: a2, on: on2, kind: 'opt' });
+    y += 15;
+  };
+  opt('1P ARCADE', 'mode:cpu', !s.twoPlayers && !s.survival);
+  opt('SUPERVIVENCIA', 'mode:surv', s.survival);
   opt('2 JUGADORES', 'mode:2p', s.twoPlayers && !s.training);
   opt('ENTRENAR', 'mode:train', s.training);
-  y += 13;
+  y += 10;
   DIFFICULTY_NAMES.forEach((n, i) => opt(n, 'diff:' + i, s.difficulty === i && !s.twoPlayers));
-  y += 13;
-  STAGE_CHOICES.forEach((st) => opt(st === 'random' ? 'AL AZAR' : 'BARRIO RIVAL', 'stage:' + st, s.stage === st));
+  y += 10;
+  pair('BARRIO', 'stage:home', s.stage === 'home', 'AL AZAR', 'stage:random', s.stage === 'random');
+  pair(`ROUNDS ${s.rounds * 2 - 1}`, 'opt:rounds', false, `TIEMPO ${s.time || '--'}`, 'opt:time', false);
   // a la derecha de las caras: la casilla AL AZAR a la altura de la primera fila y ¡A LUCHAR! en la segunda
   const sideX = GRID_X + GRID_W + 12;
   b.push({ x: sideX, y: GRID_Y, w: 106, h: CARD, label: '', action: 'char:random', kind: 'rand', on: s.rnd[0] || (s.twoPlayers && s.rnd[1]) });
@@ -368,20 +381,20 @@ export function drawSelect(r: Renderer, s: Settings, touch: boolean) {
   // opciones (mar de la esquina superior izquierda)
   // columna derecha: opciones
   r.text('MODO', OPT_X, OPT_Y + 7, 6, '#9ab0ff', 'left');
-  r.text('DIFICULTAD', OPT_X, OPT_Y + 51, 6, '#9ab0ff', 'left');
-  r.text('ESCENARIO', OPT_X, OPT_Y + 109, 6, '#9ab0ff', 'left');
+  r.text('DIFICULTAD', OPT_X, OPT_Y + 78, 6, '#9ab0ff', 'left');
+  r.text('ESCENARIO', OPT_X, OPT_Y + 133, 6, '#9ab0ff', 'left');
   const bs = selectButtons(s);
   for (const b of bs) if (b.kind === 'opt') drawButton(r, b, 6);
   // escenario del próximo combate cuando es el barrio del rival
   if (s.stage === 'home') {
     const rival = s.twoPlayers ? s.char2 : null;
     const st = rival ? (SECRET.has(rival) ? '???' : STAGES[HOME_STAGE[rival]].name) : 'EL DE CADA RIVAL';
-    r.text(st, OPT_X, OPT_Y + 158, st.length > 21 ? 4 : 5, '#ffd800', 'left');
+    r.text(st, OPT_X, OPT_Y + 182, st.length > 21 ? 4 : 5, '#ffd800', 'left');
   }
   // (en 2 jugadores ahí va el nombre del 2P)
   if (!touch && !s.twoPlayers) {
-    r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 172, 5, '#9ab0ff', 'left');
-    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + 182, 5, '#9ab0ff', 'left');
+    r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 196, 5, '#9ab0ff', 'left');
+    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + 206, 5, '#9ab0ff', 'left');
   }
 
   // columna izquierda: estadísticas del J1, encima de su retrato grande
