@@ -652,16 +652,31 @@ export class Renderer {
     this.begin(0);
     if (!this.noHud) this.drawHud(m, labels);
     if (sf > 0) {
-      // franja del súper: el retrato del luchador cruza la pantalla
+      // franja del súper: degradado semitransparente del color de la técnica y el retrato enmarcado cruzándola
       const w = m.f[m.superWho], k = Math.min(1, (42 - sf) / 10), out = sf < 8 ? (8 - sf) / 8 : 0, c = this.ctx;
-      const left = w.idx === 0, bandY = 150, bandH = 76;
-      c.globalAlpha = 0.85 * (1 - out); c.fillStyle = '#000'; c.fillRect(0, bandY - 2, VW, bandH + 4);
-      c.fillStyle = w.def.proj.glow; c.globalAlpha = 0.55 * (1 - out); c.fillRect(0, bandY, VW, bandH);
-      c.globalAlpha = 0.25 * (1 - out); c.fillStyle = '#fff';
-      for (let i = 0; i < 8; i++) c.fillRect(((this.time * 14 + i * 97) % (VW + 80)) - 40, bandY + 6 + i * 9, 60, 2);
-      c.globalAlpha = 1 - out;
-      const ease = 1 - Math.pow(1 - k, 3), px = left ? -80 + ease * 150 : VW + 10 - ease * 150 - 64;
-      this.drawPortrait(w.def.id, px, bandY + 6, 64, !left);
+      const left = w.idx === 0, bandY = 128, bandH = 116, fade = 1 - out;
+      const rgb = w.def.proj.glow.slice(1).match(/../g)!.map((h) => parseInt(h, 16)).join(',');
+      const g = c.createLinearGradient(0, bandY, 0, bandY + bandH);
+      g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.25, `rgba(${rgb},0.45)`); g.addColorStop(0.5, `rgba(${rgb},0.6)`);
+      g.addColorStop(0.75, `rgba(${rgb},0.45)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.globalAlpha = fade * k; c.fillStyle = g; c.fillRect(0, bandY, VW, bandH);
+      // líneas de velocidad, más tenues hacia los bordes de la franja
+      c.fillStyle = '#fff';
+      for (let i = 0; i < 10; i++) {
+        const y = bandY + 14 + i * 9.5, edge = 1 - Math.abs(i - 4.5) / 5;
+        c.globalAlpha = 0.28 * edge * fade * k;
+        c.fillRect(((this.time * (12 + (i % 3) * 4) + i * 97) % (VW + 80)) - 40, y, 50 + (i % 4) * 14, 2);
+      }
+      // retrato en un cuadro con marco dorado y sombra
+      const S = 100, ease = 1 - Math.pow(1 - k, 3), px = left ? -S - 10 + ease * (S + 70) : VW + 10 - ease * (S + 70);
+      const py = bandY + (bandH - S) / 2;
+      c.globalAlpha = fade;
+      c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(px + 5, py + 5, S, S);
+      c.fillStyle = '#000'; c.fillRect(px - 4, py - 4, S + 8, S + 8);
+      c.fillStyle = '#ffe27a'; c.fillRect(px - 3, py - 3, S + 6, S + 6);
+      c.fillStyle = '#b07800'; c.fillRect(px - 1, py + S, S + 4, 3); c.fillRect(px + S, py - 1, 3, S + 4);
+      c.fillStyle = '#000'; c.fillRect(px - 1, py - 1, S + 2, S + 2);
+      this.drawPortrait(w.def.id, px, py, S, !left);
       c.globalAlpha = 1;
       this.bigText(`¡${w.def.specialName}!`, VW / 2, 96, 26);
     }

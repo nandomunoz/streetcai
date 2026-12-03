@@ -897,6 +897,25 @@ async function boot() {
     }
     if (params.has('pause')) { paused = true; demoAi = null; }
     if (paused || fightFrozen) draw();
+  } else if (params.has('super')) {
+    // Pruebas del súper: ?super=<luchador>[&vs=<rival>][&stage=<escenario>][&sf=N]
+    // el J1 lanza el súper nada más empezar; con sf se congela cuando a la congelación le quedan N frames
+    // (42 = empieza, 32 = franja entera, 0 = termina); sin sf se ve en movimiento y sigue un combate de CPU
+    const sc = params.get('super') as FighterId, vs = params.get('vs') as FighterId;
+    if (FIGHTER_IDS.includes(sc)) settings.char = sc;
+    newLadder(); if (FIGHTER_IDS.includes(vs)) ladder = [vs];
+    pickStage(); startFight(); ai = null;
+    const m = match!, frozenAt = params.has('sf') ? Number(params.get('sf')) : -1;
+    let fired = false;
+    for (let i = 0; i < 600; i++) {
+      const inp = emptyInput();
+      if (!fired && m.phase === 'fight' && m.f[0].actionable) { m.f[0].meter = 100; inp.special = true; fired = true; }
+      m.step([inp, emptyInput()]); processEvents(m, false);
+      if (i % 2 === 0) draw();
+      if (frozenAt >= 0 ? m.superFreeze > 0 && m.superFreeze <= frozenAt : m.superFreeze > 0) break;
+    }
+    if (frozenAt >= 0) fightFrozen = true; else { demoAi = new AI(2); ai = new AI(2); }
+    draw();
   } else if (params.get('screen') === 'continue') {
     // Pruebas: ?screen=continue&lose=<luchador>[&ct=N] abre la cuenta atrás (ct la congela en el frame N).
     const lp = params.get('lose') as FighterId;
