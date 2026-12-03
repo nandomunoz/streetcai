@@ -214,7 +214,7 @@ FIGHTERS = {
 # pueda pedir siempre los mismos nombres; meta['real'] dice cuáles son dibujos propios.
 # ---------------------------------------------------------------------------------------------
 COUNTS = {'idle': 8, 'walk': 8, 'punch': 6, 'kick': 6, 'jump': 6, 'jumpkick': 6, 'hit': 6, 'ko': 5,
-          'crouch': 4, 'cblock': 2, 'block': 1, 'hpunch': 6, 'special': 6, 'victory': 8, 'intro': 6}
+          'crouch': 4, 'cblock': 2, 'block': 1, 'hpunch': 6, 'special': 6, 'victory': 8, 'intro': 6, 'sweep': 6}
 FALLBACK = {
     'crouch': ('jump', [0, 0, 0, 0]),
     'cblock': ('jump', [1, 1]),
@@ -222,6 +222,8 @@ FALLBACK = {
     'hpunch': ('punch', [0, 2, 3, 4, 2, 5]),   # mismo dibujo que tenía el puño fuerte
     'special': ('punch', [0, 2, 1, 3, 4, 5]),  # mismo dibujo que tenía el especial
     'victory': ('idle', [0, 1, 2, 3, 4, 5, 6, 7]),
+    # barrida: la patada extendida del salto dibujada a ras de suelo
+    'sweep': ('jumpkick', [0, 2, 3, 3, 3, 5]),
 }
 BASE8 = ['idle', 'walk', 'punch', 'kick', 'jump', 'jumpkick', 'hit', 'ko']
 FULL13 = ['idle', 'walk', 'crouch', 'punch', 'hpunch', 'kick', 'jump', 'jumpkick', 'hit', 'ko', 'special', 'victory', 'intro']

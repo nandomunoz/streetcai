@@ -8,14 +8,15 @@ export const SPRITE_SCALE = 1.1;
 export const ROUND_TIME = 99;
 export const ROUNDS_TO_WIN = 2;
 
-export type MoveId = 'lp' | 'hp' | 'lk' | 'hk' | 'jk' | 'special';
+/** sw: barrida (abajo + patada); th: agarre (puño fuerte pegado al rival). */
+export type MoveId = 'lp' | 'hp' | 'lk' | 'hk' | 'jk' | 'special' | 'sw' | 'th';
 
 /** Caja relativa al luchador: x = distancia hacia delante, y = altura sobre el suelo. */
 export interface Box { x: number; y: number; w: number; h: number }
 
 export interface MoveData {
   id: MoveId;
-  anim: 'punch' | 'hpunch' | 'kick' | 'jumpkick' | 'special';
+  anim: 'punch' | 'hpunch' | 'kick' | 'jumpkick' | 'special' | 'sweep';
   startup: number;
   active: number;
   recovery: number;
@@ -31,6 +32,12 @@ export interface MoveData {
   heavy?: boolean;
   kick?: boolean;
   projectile?: boolean;
+  /** Golpe bajo: solo se bloquea agachado. */
+  low?: boolean;
+  /** Golpe desde arriba (patada en salto): no se bloquea agachado. */
+  overhead?: boolean;
+  /** Agarre: no se puede bloquear. */
+  unblockable?: boolean;
   /** Frames de animación por fase (startup / active / recovery). */
   timeline: { s: number[]; a: number[]; r: number[] };
 }
@@ -55,7 +62,18 @@ const BASE_MOVES: Record<MoveId, MoveData> = {
   },
   jk: {
     id: 'jk', anim: 'jumpkick', startup: 4, active: 16, recovery: 60, damage: 10, hitstun: 19, blockstun: 12, push: 4.5,
-    hitbox: { x: -6, y: -8, w: 70, h: 52 }, level: 9, heavy: true, kick: true, timeline: { s: [2], a: [3], r: [4] },
+    hitbox: { x: -6, y: -8, w: 70, h: 52 }, level: 9, heavy: true, kick: true, overhead: true, timeline: { s: [2], a: [3], r: [4] },
+  },
+  // Barrida: la patada extendida del salto a ras de suelo, deslizándose. Baja y derriba.
+  sw: {
+    id: 'sw', anim: 'sweep', startup: 8, active: 6, recovery: 21, damage: 9, hitstun: 20, blockstun: 14, push: 4,
+    hitbox: { x: 10, y: 0, w: 80, h: 30 }, level: 3, kick: true, low: true, knockdown: true, lunge: 3.2,
+    timeline: { s: [0, 1], a: [2], r: [3, 4, 5] },
+  },
+  // Agarre: muy corto, no se bloquea; el puño fuerte pegado a un rival en el suelo lo convierte en agarre.
+  th: {
+    id: 'th', anim: 'punch', startup: 3, active: 3, recovery: 22, damage: 12, hitstun: 20, blockstun: 0, push: 7,
+    hitbox: { x: 0, y: 40, w: 56, h: 80 }, level: 9, heavy: true, unblockable: true, knockdown: true,    timeline: { s: [0], a: [3], r: [4, 4, 5] },
   },
   special: {
     id: 'special', anim: 'special', startup: 13, active: 2, recovery: 24, damage: 12, hitstun: 20, blockstun: 13, push: 5,
@@ -97,6 +115,8 @@ export const HOME_STAGE: Record<FighterId, StageId> = {
 /** Luchadores secretos: en la selección y el VS salen como "?" y no se sabe quién es hasta el combate. Ahora ninguno; el mecanismo sigue disponible. */
 export const SECRET: ReadonlySet<FighterId> = new Set<FighterId>();
 
+export type ProjKind = 'onda' | 'viento' | 'ola' | 'sombrero' | 'notas' | 'nube' | 'quejio' | 'copla' | 'tiza';
+
 export interface FighterDef {
   id: FighterId;
   name: string;
@@ -107,7 +127,8 @@ export interface FighterDef {
   jumpVx: number;
   power: number;
   specialName: string;
-  proj: { speed: number; damage: number; core: string; glow: string; size: number };
+  /** kind: cómo se dibuja el proyectil (ver Renderer.drawProjectiles). */
+  proj: { speed: number; damage: number; core: string; glow: string; size: number; kind: ProjKind };
   stats: { fuerza: number; velocidad: number; tecnica: number; aguante: number };
   moves: Record<MoveId, MoveData>;
 }
@@ -129,54 +150,54 @@ function scaleMoves(frameMult: number, reach: number): Record<MoveId, MoveData> 
 export const FIGHTERS: Record<FighterId, FighterDef> = {
   chapa: {
     id: 'chapa', name: 'CHAPA', title: 'EL GUERRERO', maxHp: 150, walk: 2.0, jumpV: 10.6, jumpVx: 2.5, power: 1.06,
-    specialName: 'CHAPAZO', proj: { speed: 4.2, damage: 12, core: '#ffe9a0', glow: '#ff7a1a', size: 17 },
+    specialName: 'CHAPAZO', proj: { speed: 4.2, damage: 12, core: '#ffe9a0', glow: '#ff7a1a', size: 17, kind: 'onda' },
     stats: { fuerza: 4, velocidad: 2, tecnica: 3, aguante: 5 }, moves: scaleMoves(1.2, 1.0),
   },
   ares: {
     id: 'ares', name: 'ARES', title: 'EL VIAJERO', maxHp: 140, walk: 2.7, jumpV: 11.2, jumpVx: 3.1, power: 1.0,
-    specialName: 'LEVANTERA', proj: { speed: 6.2, damage: 10, core: '#e6fff9', glow: '#19c7b0', size: 13 },
+    specialName: 'LEVANTERA', proj: { speed: 6.2, damage: 10, core: '#e6fff9', glow: '#19c7b0', size: 13, kind: 'viento' },
     stats: { fuerza: 3, velocidad: 4, tecnica: 5, aguante: 3 }, moves: scaleMoves(0.88, 1.0),
   },
   // Boxeador veterano: lento pero muy duro de tumbar, golpes cortos y pesados.
   alba: {
     id: 'alba', name: 'ALBA', title: 'EL MARINERO', maxHp: 150, walk: 2.1, jumpV: 10.2, jumpVx: 2.4, power: 1.08,
-    specialName: 'MAREJADA', proj: { speed: 4.8, damage: 12, core: '#eaf7ff', glow: '#2f7de0', size: 15 },
+    specialName: 'MAREJADA', proj: { speed: 4.8, damage: 12, core: '#eaf7ff', glow: '#2f7de0', size: 15, kind: 'ola' },
     stats: { fuerza: 3, velocidad: 2, tecnica: 3, aguante: 4 }, moves: scaleMoves(1.1, 0.94),
   },
   // Luchador callejero experimentado: equilibrado y rápido de piernas.
   martin: {
     id: 'martin', name: 'MARTIN', title: 'EL VETERANO', maxHp: 136, walk: 2.5, jumpV: 10.9, jumpVx: 2.9, power: 1.0,
-    specialName: 'SOMBRERAZO', proj: { speed: 5.4, damage: 11, core: '#ffe9b8', glow: '#b06a2a', size: 14 },
+    specialName: 'SOMBRERAZO', proj: { speed: 5.4, damage: 11, core: '#ffe9b8', glow: '#b06a2a', size: 14, kind: 'sombrero' },
     stats: { fuerza: 3, velocidad: 4, tecnica: 4, aguante: 4 }, moves: scaleMoves(0.95, 1.0),
   },
   // Dúo de carnaval: improvisación a dos, técnico y con algo más de alcance.
   selu: {
     id: 'selu', name: 'SELU', title: 'EL DUO', maxHp: 140, walk: 2.4, jumpV: 10.6, jumpVx: 2.7, power: 1.0,
-    specialName: 'CHIRIGOTA', proj: { speed: 5.0, damage: 11, core: '#fff0ff', glow: '#b040ff', size: 15 },
+    specialName: 'CHIRIGOTA', proj: { speed: 5.0, damage: 11, core: '#fff0ff', glow: '#b040ff', size: 15, kind: 'notas' },
     stats: { fuerza: 3, velocidad: 3, tecnica: 4, aguante: 3 }, moves: scaleMoves(1.0, 1.06),
   },
   // Ogro llegado por mar, de nacionalidad desconocida: lucha torpe y fuerza bruta. Lento y muy duro.
   canijo: {
     id: 'canijo', name: 'CANIJO', title: 'EL OGRO', maxHp: 150, walk: 1.9, jumpV: 10.0, jumpVx: 2.3, power: 1.08,
-    specialName: 'ERUCTO', proj: { speed: 4.0, damage: 13, core: '#efffc8', glow: '#6fbf2a', size: 18 },
+    specialName: 'ERUCTO', proj: { speed: 4.0, damage: 13, core: '#efffc8', glow: '#6fbf2a', size: 18, kind: 'nube' },
     stats: { fuerza: 5, velocidad: 2, tecnica: 2, aguante: 5 }, moves: scaleMoves(1.22, 1.04),
   },
   // Cantaor llegado por mar: arte, carisma y compás. Completo, sin puntos débiles ni fuertes.
   bizcocho: {
     id: 'bizcocho', name: 'BIZCOCHO', title: 'EL CANTAOR', maxHp: 142, walk: 2.5, jumpV: 10.8, jumpVx: 2.8, power: 1.02,
-    specialName: 'QUEJIO', proj: { speed: 5.2, damage: 11, core: '#ffe6ef', glow: '#ff3b6b', size: 15 },
+    specialName: 'QUEJIO', proj: { speed: 5.2, damage: 11, core: '#ffe6ef', glow: '#ff3b6b', size: 15, kind: 'quejio' },
     stats: { fuerza: 4, velocidad: 4, tecnica: 4, aguante: 4 }, moves: scaleMoves(0.95, 1.0),
   },
   // Copla afilá, ingenio y salero. Rápido y técnico, algo frágil.
   heredero: {
     id: 'heredero', name: 'HEREDERO', title: 'DEL LEVANTE', maxHp: 138, walk: 2.6, jumpV: 11.0, jumpVx: 3.0, power: 1.0,
-    specialName: 'COPLA AFILA', proj: { speed: 5.8, damage: 10, core: '#e8fff4', glow: '#2fd08a', size: 14 },
+    specialName: 'COPLA AFILA', proj: { speed: 5.8, damage: 10, core: '#e8fff4', glow: '#2fd08a', size: 14, kind: 'copla' },
     stats: { fuerza: 3, velocidad: 4, tecnica: 4, aguante: 3 }, moves: scaleMoves(0.92, 1.0),
   },
   // Jefe final: el maestro de la chirigota con bombín. Empuje elegante, mucha presencia y golpes que duelen.
   tiza: {
     id: 'tiza', name: 'TIO DE LA TIZA', title: 'JEFE FINAL', maxHp: 162, walk: 2.0, jumpV: 10.2, jumpVx: 2.4, power: 1.08,
-    specialName: 'TIZAZO', proj: { speed: 4.8, damage: 12, core: '#ffffff', glow: '#b9c4ff', size: 18 },
+    specialName: 'TIZAZO', proj: { speed: 4.8, damage: 12, core: '#ffffff', glow: '#b9c4ff', size: 18, kind: 'tiza' },
     stats: { fuerza: 5, velocidad: 2, tecnica: 4, aguante: 4 }, moves: scaleMoves(1.12, 1.06),
   },
 };
