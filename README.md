@@ -5,9 +5,28 @@ Juego de lucha arcade 2D en el navegador (escritorio y móvil), ambientado en C�
 - **Luchadores:** Chapa (El Guerrero), Ares (El Viajero), Alba (El Marinero), Martín (El Veterano), Selu (El Dúo), Canijo (El Ogro), Bizcocho (El Cantaor) y Heredero (Del Levante). Jefe final: el Tío de la Tiza.
 - **Escenarios:** el barrio de cada luchador (Candelaria, Santa María, La Caleta y Teatro Falla), la Plaza de las Flores, San José de la Rinconada (Bizcocho) la Zona Franca (Heredero) y la Plaza del Tío de la Tiza (jefe final). En la selección: "BARRIO RIVAL" (se lucha en el barrio del rival, como en las recreativas) o "AL AZAR" (cualquiera, incluida la Plaza).
 
+## Recorrido de pantallas
+
+Como en las recreativas de los 90:
+
+1. **Aviso** (5 s, Enter lo salta): sello, «LOS CAMPEONES Y CAMPEONAS DE CADI CADI...» y la Asociación Gaditana de la Carguita Gaditana.
+2. **Portada** con su intro (ver abajo).
+3. **Menú principal**, encima de la portada: 1 JUGADOR (ARCADE, SUPERVIVENCIA o ENTRENAMIENTO), 2 JUGADORES, OPCIONES, RECORDS y CREDITOS.
+4. **Opciones:** dificultad (FACIL, NORMAL, DIFICIL, MASTER), rounds (1, 3 o 5), tiempo (99, 60 o sin reloj), música y efectos. Se guardan entre partidas. Desde aquí:
+   - **Prueba de sonido:** cada música, frase del locutor, efecto y grito.
+   - **Controles:** cambiar las teclas del J1 y del J2 (se guardan; una tecla ya usada se intercambia) o restaurar las de fábrica.
+5. **Selección de luchador** (Esc vuelve al menú) y **VS**.
+6. **Arcade:**
+   - **Mapa de viaje** antes de cada combate: un barco cruza Cádiz hasta el barrio del rival, con los vencidos tachados.
+   - **Fase de bonus** tras el 3.er y el 6.º combate: romper una pila de barriles en 30 s (`src/game/bonus.ts`).
+   - **«¡NUEVO RETADOR!»:** durante un combate de arcade el J2 pulsa 2 (o START en su mando), elige luchador y pelea; si gana, sigue él el arcade desde el mismo rival.
+7. **Iniciales** (3 letras) si la puntuación entra en el top 5, y la tabla de **récords**.
+
+Sin tocar nada en la portada se turnan la exhibición CPU contra CPU, la tabla de récords y **«Cómo jugar»** (dos luchadores repiten los movimientos con una palanca y botones dibujados). Las pantallas nuevas están en `src/ui/menus.ts`.
+
 ## Créditos y agradecimientos
 
-El botón de la estrella, junto al de pantalla completa, abre el rodillo de créditos al estilo de las recreativas: reparto, escenarios, voz, licencias y agradecimientos, con los luchadores desfilando abajo. También pasa sola después de la pantalla de campeón del arcade. Enter, Esc o un toque lo cierran. El texto se edita en `src/ui/staffroll.ts`.
+El botón de la estrella, junto al de pantalla completa (o CREDITOS en el menú), abre el rodillo de créditos al estilo de las recreativas: reparto, escenarios, voz, licencias y agradecimientos. De fondo van pasando los escenarios del juego en gris y casi transparentes, con su nombre en la esquina. También pasa solo después de la pantalla de campeón del arcade. Enter, Esc o un toque lo cierran. El texto se edita en `src/ui/staffroll.ts`.
 
 ## CONTINUE
 
@@ -19,11 +38,11 @@ Tras 20 s sin tocar nada en la portada arranca un combate de exhibición CPU con
 
 ## Portada
 
-Puerta de Tierra de fondo. La primera vez se ve una intro de unos 3 s: la cámara se abre desde la torre, las letras de STREET caen una a una, CAI se estampa con destello, onda y explosión de papelillos, y un brillo recorre el título. Después queda el balanceo en bucle con PULSA ENTER. Durante la intro, Enter (o un toque) la salta; `?introAt=N` la congela en el frame N para pruebas.
+Puerta de Tierra de fondo. La primera vez se ve una intro de unos 3 s: la cámara se abre desde la torre, las letras de STREET caen una a una, CAI se estampa con destello, onda y explosión de papelillos, y un brillo recorre el título. Después queda el balanceo en bucle con PULSA ENTER, que abre el menú principal. Durante la intro, Enter (o un toque) la salta; `?introAt=N` la congela en el frame N para pruebas.
 
 ## Selección de luchador
 
-Al estilo de las recreativas: arriba el mapa de Cádiz con el barrio de cada luchador (Chapa en el Baluarte de la Candelaria, Ares en la playa de Santa María del Mar, Alba en La Caleta, Martín en el Teatro Falla, Selu en la Plaza de las Flores y Canijo y Bizcocho fuera de Cádiz, en alta mar: Canijo arriba a la izquierda, con escenario La Caleta, y Bizcocho abajo a la derecha, con escenario San José de la Rinconada). El cursor 1P (y 2P) se desliza por el mapa al cambiar de luchador. Abajo a la izquierda, el retrato grande del elegido; las caras van en un bloque de dos filas en el mar, bajo la isla (ganan columnas al añadir luchadores), con un botón grande ¡A LUCHAR! a su derecha; las estadísticas del elegido van a la izquierda, encima de su retrato, y las opciones de modo, dificultad y escenario en la columna derecha. Se puede elegir tocando la cara o el barrio en el mapa.
+Al estilo de las recreativas: arriba el mapa de Cádiz con el barrio de cada luchador (Chapa en el Baluarte de la Candelaria, Ares en la playa de Santa María del Mar, Alba en La Caleta, Martín en el Teatro Falla, Selu en la Plaza de las Flores y Canijo y Bizcocho fuera de Cádiz, en alta mar: Canijo arriba a la izquierda, con escenario La Caleta, y Bizcocho abajo a la derecha, con escenario San José de la Rinconada). El cursor 1P (y 2P) se desliza por el mapa al cambiar de luchador. Abajo a la izquierda, el retrato grande del elegido; las caras van en un bloque de dos filas en el mar, bajo la isla (ganan columnas al añadir luchadores), con un botón grande ¡A LUCHAR! a su derecha; las estadísticas del elegido van a la izquierda, encima de su retrato, y en la columna derecha el modo elegido en el menú (con dificultad, rounds y tiempo) y el escenario. Se puede elegir tocando la cara o el barrio en el mapa.
 
 ## Luchador AL AZAR
 
@@ -42,7 +61,9 @@ El juego conserva el mecanismo de luchador sorpresa (`SECRET` en `src/game/data.
 ## Modos
 
 - **1P Arcade:** eliges luchador y te enfrentas a todos los demás en orden aleatorio, con pantalla de VS antes de cada combate. Si pierdes, CONTINUE repite el mismo rival; si ganas a todos, eres campeón: sin opción de repetir, sale unos segundos el gran cartel de ¡CAMPEÓN! con la foto del ganador en el centro, fuegos artificiales y confeti, y después pasan los créditos solos; al acabar vuelve a la portada. Enter o un toque adelanta los créditos. `?screen=result&final=1&char=canijo` abre esa pantalla con ese luchador (`&ch=N` la congela en el frame N).
-- **2 jugadores:** cada uno elige su luchador (no puede repetirse) y combaten en el mismo teclado.
+- **Supervivencia:** rivales sin fin a un solo round; la vida pasa de un combate a otro y recupera un 25 % al ganar.
+- **Entrenamiento:** el J2 es un saco de boxeo (QUIETO, AGACHADO, BLOQUEA, SALTA o CPU; B en la pausa), sin reloj ni K.O. y con los datos de cada golpe.
+- **2 jugadores:** cada uno elige su luchador (se puede repetir: el J2 sale con otros colores) y combaten en el mismo teclado.
 
 ## Arrancar
 
@@ -86,12 +107,19 @@ Se detecta como móvil o tablet si el puntero principal es el dedo (`pointer: co
 | Súper | Especial con la barra SUPER llena | | | SP |
 | Dash | Doble toque adelante / atrás | | | Doble toque |
 | Pausa | Esc / P | | | botón de pausa |
+| Retar al J1 (¡nuevo retador!) | | | 2 / START del mando | |
 
-En la selección: A/D (o flechas en 1P) mueven el cursor del J1, las flechas el del J2 en modo 2 jugadores, arriba/abajo cambian la dificultad, `E` cambia el escenario y Enter empieza. Con ratón o táctil, en 2 jugadores cada toque en un retrato o barrio elige alternando J1 y J2. La ayuda de controles aparece en la pantalla de VS antes de cada combate.
+Las teclas del J1 y del J2 se cambian en OPCIONES > CONTROLES (las de la tabla son las de fábrica).
+
+En los menús: flechas (o WASD) para elegir, Enter para aceptar y Esc para volver. En la selección: A/D (o flechas en 1P) mueven el cursor del J1, las flechas el del J2 en modo 2 jugadores, `E` cambia el escenario, Enter empieza y Esc vuelve al menú. Con ratón o táctil, en 2 jugadores cada toque en un retrato o barrio elige alternando J1 y J2. La ayuda de controles aparece en la pantalla de VS antes de cada combate.
 
 También hay soporte básico de mando (Gamepad API). `M` silencia en los menús, `F2` muestra hitboxes/hurtboxes.
 
 Parámetros de URL para pruebas: `?demo=alba&vs=martin&ff=600` (IA contra IA avanzando 600 frames), `?stage=caleta`, `?debug=1` (cajas), `?touch=1` (fuerza controles táctiles), `?screen=select&2p=1`, `?screen=versus&vst=80` (VS congelado), `?screen=result&final=1`, `?screen=continue&lose=martin` (con `&ct=200` congela la cuenta atrás en ese frame).
+
+Pantallas nuevas: `?screen=warning|menu|options|sound|controls|records|initials|travel|challenger` (`&freeze=1` congela las que tienen tiempo; `&wt=N`, `&tt=N` y `&st=N` eligen el frame del aviso, del viaje o el rival), `?screen=howto&hs=6&ff=70` (cómo jugar, paso 6), `?screen=bonus&ff=500` (bonus tras 500 frames pegando) y `?noWarn=1` (arranca sin el aviso).
+
+Súper: `?super=chapa[&vs=tiza][&stage=caleta][&sf=30]` lanza el súper del J1 nada más empezar; con `sf` se congela cuando a la congelación le quedan N frames (42 empieza, 32 franja entera, 0 termina) y sin él se ve en movimiento.
 
 ## Voces del locutor
 
@@ -138,11 +166,11 @@ tools/extract_defeated.py retratos de derrota (pantalla de CONTINUE)
 tools/generate_voices.py  voces del locutor con Piper TTS (requiere piper-tts y ffmpeg)
 tools/extract_map.py      mapa de Cádiz de la selección (borra el cursor pintado; requiere opencv-python-headless)
 public/assets/            atlas, retratos y escenarios generados
-src/game/                 simulación pura (sin DOM): data, fighter, match, ai
+src/game/                 simulación pura (sin DOM): data, fighter, match, ai, bonus
 src/engine/               assets, input (teclado/táctil/mando), audio sintetizado
 src/render/               renderer de combate y HUD
-src/ui/                   pantallas de menú y controles táctiles
-tests/                    simulación IA vs IA
+src/ui/                   pantallas de menú (screens, menus), créditos, récords y controles táctiles
+tests/                    simulación IA vs IA, fase de bonus y atlas
 ```
 
 Añadir un luchador: lámina nueva en `assets/` (WebP sin pérdida) + entrada en `tools/extract_sprites.py` (en `SOURCES`, en `FIGHTERS` para el retrato y en `V2` con el nombre de cada fila en orden de lectura; las filas se localizan solas) y `tools/extract_defeated.py` + entrada en `FIGHTER_IDS`/`FIGHTERS` (`src/game/data.ts`). La selección, el título y el arcade se adaptan solos.
