@@ -1,19 +1,27 @@
-// Récords del arcade (localStorage): los 5 mejores, con luchador, puntos y fecha.
+// Récords del arcade (localStorage): los 5 mejores, con iniciales, luchador, puntos y fecha.
 import { FighterId } from '../game/data';
 
-export interface Record { char: FighterId; score: number; date: string }
+export interface Record { char: FighterId; score: number; date: string; name?: string }
 const KEY = 'sc-records';
+const TOP = 5;
 
 export function loadRecords(): Record[] {
   try { return JSON.parse(localStorage.getItem(KEY) || '[]') as Record[]; } catch { return []; }
 }
-/** Guarda una puntuación; devuelve su puesto (0 = el mejor) o -1 si no entra entre los 5 primeros. */
-export function saveRecord(char: FighterId, score: number): number {
+/** Puesto que tendría una puntuación (0 = el mejor) o -1 si no entra entre los 5 primeros. */
+export function rankOf(score: number): number {
   if (score <= 0) return -1;
   const list = loadRecords();
-  const rec = { char, score, date: new Date().toISOString().slice(0, 10) };
+  const pos = list.filter((r) => r.score >= score).length;
+  return pos < TOP ? pos : -1;
+}
+/** Guarda una puntuación; devuelve su puesto (0 = el mejor) o -1 si no entra entre los 5 primeros. */
+export function saveRecord(char: FighterId, score: number, name = '---'): number {
+  if (score <= 0) return -1;
+  const list = loadRecords();
+  const rec = { char, score, name, date: new Date().toISOString().slice(0, 10) };
   list.push(rec); list.sort((a, b) => b.score - a.score);
-  const top = list.slice(0, 5), pos = top.indexOf(rec);
+  const top = list.slice(0, TOP), pos = top.indexOf(rec);
   try { localStorage.setItem(KEY, JSON.stringify(top)); } catch { /* sin almacenamiento */ }
   return pos;
 }

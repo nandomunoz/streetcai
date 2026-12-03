@@ -21,6 +21,16 @@ las láminas v2 son casi iguales a los actuales (y el del Tío de la Tiza trae u
 los originales. Pendiente: 7.4 (2 jugadores en línea), que es un proyecto aparte: servidor de señalización,
 WebRTC y rollback.
 
+## Pantallas como en las recreativas (2026-12-03)
+
+Aviso inicial, portada (igual), menú principal (1 JUGADOR → ARCADE / SUPERVIVENCIA / ENTRENAMIENTO; 2 JUGADORES;
+OPCIONES; RECORDS; CREDITOS), opciones (dificultad con MASTER, rounds, tiempo, música, efectos), prueba de sonido,
+controles configurables (`sc-keys`), mapa de viaje entre combates del arcade, fase de bonus de barriles tras el 3.er y
+el 6.º combate (`src/game/bonus.ts`), «¡NUEVO RETADOR!» (el J2 pulsa 2 o START en el mando), iniciales en los récords
+y, en el bucle de la portada, exhibición, récords y «cómo jugar» por turnos. Créditos con los escenarios en gris
+de fondo y sin el desfile de luchadores. Todo en `src/ui/menus.ts`; pruebas con `?screen=warning|menu|options|sound|
+controls|records|initials|travel|challenger|howto|bonus` (`&freeze=1` para las que tienen tiempo).
+
 ## 0. Primero: decidir qué sprites se quedan
 
 | # | Mejora | Qué hay que hacer | Esfuerzo |

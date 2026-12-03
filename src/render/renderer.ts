@@ -33,6 +33,11 @@ export class Renderer {
   private tctx: CanvasRenderingContext2D;
   private shownHp = [1, 1];
   private camX = (STAGE_W - VW) / 2;
+  /** Fases especiales (bonus, cómo jugar): luchadores que no se dibujan, sin marcador y dibujo extra sobre el
+   *  escenario (recibe la cámara). resetFight lo deja todo como en un combate normal. */
+  hide: [boolean, boolean] = [false, false];
+  noHud = false;
+  worldHook: ((camX: number) => void) | null = null;
   time = 0;
   debug = false;
   scale = MAX_SCALE;
@@ -636,7 +641,8 @@ export class Renderer {
     this.drawLife(m);
     // el que ataca se dibuja encima
     const order = m.f[0].attacking && !m.f[1].attacking ? [1, 0] : [0, 1];
-    for (const i of order) this.drawFighter(m.f[i], m);
+    this.worldHook?.(this.camX);
+    for (const i of order) if (!this.hide[i]) this.drawFighter(m.f[i], m);
     this.drawProjectiles(m);
     this.stepParticles();
     this.drawParticles();
@@ -644,7 +650,7 @@ export class Renderer {
     if (m.phase === 'ko' && m.phaseT < 6) { this.ctx.fillStyle = `rgba(255,255,255,${0.7 - m.phaseT * 0.1})`; this.ctx.fillRect(-10, -10, VW + 20, VH + 20); }
     this.ctx.restore();
     this.begin(0);
-    this.drawHud(m, labels);
+    if (!this.noHud) this.drawHud(m, labels);
     if (sf > 0) {
       // franja del súper: el retrato del luchador cruza la pantalla
       const w = m.f[m.superWho], k = Math.min(1, (42 - sf) / 10), out = sf < 8 ? (8 - sf) / 8 : 0, c = this.ctx;
@@ -661,5 +667,5 @@ export class Renderer {
     }
   }
 
-  resetFight() { this.pigeons = []; this.papel = []; this.parts = []; this.pops = []; this.trail = [[], []]; this.shownHp = [1, 1]; this.camX = (STAGE_W - VW) / 2; }
+  resetFight() { this.hide = [false, false]; this.noHud = false; this.worldHook = null; this.pigeons = []; this.papel = []; this.parts = []; this.pops = []; this.trail = [[], []]; this.shownHp = [1, 1]; this.camX = (STAGE_W - VW) / 2; }
 }

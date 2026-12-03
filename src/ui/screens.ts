@@ -90,7 +90,8 @@ function bounce(k: number) {
   return 1 - Math.sin(b * Math.PI) * 0.12 * (1 - b);
 }
 
-export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks) {
+/** prompt: false cuando encima va el menú principal (en lugar de «PULSA ENTER»). */
+export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks, prompt = true) {
   r.time++;
   const t = r.time, f = introFrame(), prev = introLast;
   introLast = f;
@@ -180,7 +181,7 @@ export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks) {
   if (f >= INTRO.press) {
     if (crossed(INTRO.press)) { hooks?.play('start'); hooks?.music(); }
     c.globalAlpha = Math.min(1, (f - INTRO.press) / 15);
-    if (Math.floor(t / 30) % 2 === 0) r.text(touch ? 'TOCA PARA EMPEZAR' : 'PULSA ENTER PARA EMPEZAR', VW / 2, 322, 10, '#ffd800');
+    if (prompt && Math.floor(t / 30) % 2 === 0) r.text(touch ? 'TOCA PARA EMPEZAR' : 'PULSA ENTER PARA EMPEZAR', VW / 2, 322, 10, '#ffd800');
     c.globalAlpha = 1;
   }
 }
@@ -223,6 +224,8 @@ const cardX = (i: number) => GRID_X + (i % CARD_COLS) * (CARD + CARD_GAP);
 const cardY = (i: number) => GRID_Y + Math.floor(i / CARD_COLS) * (CARD + CARD_GAP);
 /** Opciones (modo, dificultad, escenario) en la columna derecha, bajo los botones del sistema. */
 const OPT_W = 108, OPT_X = VW - 6 - OPT_W, OPT_Y = 24;
+/** Nombre del modo de juego elegido en el menú principal. */
+export const modeName = (s: Settings) => (s.training ? 'ENTRENAMIENTO' : s.twoPlayers ? '2 JUGADORES' : s.survival ? 'SUPERVIVENCIA' : 'ARCADE');
 /** Posición animada de los cursores sobre el mapa (se deslizan de un barrio a otro). */
 const mapCursor: [number, number][] = [[0, 0], [0, 0]];
 let mapCursorInit = false;
@@ -234,8 +237,8 @@ export function selectButtons(s: Settings): Button[] {
     const [hx, hy] = mapPt(HOMES[id].x, HOMES[id].y);
     b.push({ x: hx - 12, y: hy - 12, w: 24, h: 24, label: '', action: 'char:' + id, kind: 'home' });
   });
-  let y = OPT_Y + 14;
-  const opt = (label: string, action: string, on: boolean) => { b.push({ x: OPT_X, y, w: OPT_W, h: 13, label, action, on, kind: 'opt' }); y += 15; };
+  // el modo, la dificultad, los rounds y el tiempo se eligen antes (menú principal y OPCIONES); aquí, el escenario
+  let y = OPT_Y + 58;
   // dos opciones en la misma fila (media anchura cada una)
   const pair = (l1: string, a1: string, on1: boolean, l2: string, a2: string, on2: boolean) => {
     const w = (OPT_W - 4) / 2;
@@ -243,15 +246,7 @@ export function selectButtons(s: Settings): Button[] {
     b.push({ x: OPT_X + w + 4, y, w, h: 13, label: l2, action: a2, on: on2, kind: 'opt' });
     y += 15;
   };
-  opt('1P ARCADE', 'mode:cpu', !s.twoPlayers && !s.survival);
-  opt('SUPERVIVENCIA', 'mode:surv', s.survival);
-  opt('2 JUGADORES', 'mode:2p', s.twoPlayers && !s.training);
-  opt('ENTRENAR', 'mode:train', s.training);
-  y += 10;
-  DIFFICULTY_NAMES.forEach((n, i) => opt(n, 'diff:' + i, s.difficulty === i && !s.twoPlayers));
-  y += 10;
   pair('BARRIO', 'stage:home', s.stage === 'home', 'AL AZAR', 'stage:random', s.stage === 'random');
-  pair(`ROUNDS ${s.rounds * 2 - 1}`, 'opt:rounds', false, `TIEMPO ${s.time || '--'}`, 'opt:time', false);
   // a la derecha de las caras: la casilla AL AZAR a la altura de la primera fila y ¡A LUCHAR! en la segunda
   const sideX = GRID_X + GRID_W + 12;
   b.push({ x: sideX, y: GRID_Y, w: 106, h: CARD, label: '', action: 'char:random', kind: 'rand', on: s.rnd[0] || (s.twoPlayers && s.rnd[1]) });
@@ -381,20 +376,22 @@ export function drawSelect(r: Renderer, s: Settings, touch: boolean) {
   // opciones (mar de la esquina superior izquierda)
   // columna derecha: opciones
   r.text('MODO', OPT_X, OPT_Y + 7, 6, '#9ab0ff', 'left');
-  r.text('DIFICULTAD', OPT_X, OPT_Y + 78, 6, '#9ab0ff', 'left');
-  r.text('ESCENARIO', OPT_X, OPT_Y + 133, 6, '#9ab0ff', 'left');
+  r.text(modeName(s), OPT_X, OPT_Y + 20, 7, '#ffd800', 'left');
+  const detail = s.training ? 'SIN RELOJ NI K.O.' : `${s.twoPlayers ? '' : DIFFICULTY_NAMES[s.difficulty] + ' · '}${s.survival && !s.twoPlayers ? 1 : s.rounds * 2 - 1}R · ${s.time || '--'}s`;
+  r.text(detail, OPT_X, OPT_Y + 32, 5, '#fff', 'left');
+  r.text('ESCENARIO', OPT_X, OPT_Y + 51, 6, '#9ab0ff', 'left');
   const bs = selectButtons(s);
   for (const b of bs) if (b.kind === 'opt') drawButton(r, b, 6);
   // escenario del próximo combate cuando es el barrio del rival
   if (s.stage === 'home') {
     const rival = s.twoPlayers ? s.char2 : null;
     const st = rival ? (SECRET.has(rival) ? '???' : STAGES[HOME_STAGE[rival]].name) : 'EL DE CADA RIVAL';
-    r.text(st, OPT_X, OPT_Y + 182, st.length > 21 ? 4 : 5, '#ffd800', 'left');
+    r.text(st, OPT_X, OPT_Y + 82, st.length > 21 ? 4 : 5, '#ffd800', 'left');
   }
-  // (en 2 jugadores ahí va el nombre del 2P)
-  if (!touch && !s.twoPlayers) {
-    r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 196, 5, '#9ab0ff', 'left');
-    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + 206, 5, '#9ab0ff', 'left');
+  if (!touch) {
+    if (!s.twoPlayers) r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 98, 5, '#9ab0ff', 'left');
+    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + (s.twoPlayers ? 98 : 108), 5, '#9ab0ff', 'left');
+    r.text('ESC: VOLVER AL MENU', OPT_X, OPT_Y + (s.twoPlayers ? 108 : 118), 5, '#9ab0ff', 'left');
   }
 
   // columna izquierda: estadísticas del J1, encima de su retrato grande

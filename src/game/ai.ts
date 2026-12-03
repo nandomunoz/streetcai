@@ -8,6 +8,7 @@ const CFG = [
   { react: 26, aggro: 0.3, block: 0.2, combo: 0.1, special: 0.04, antiAir: 0.1 },
   { react: 15, aggro: 0.55, block: 0.5, combo: 0.45, special: 0.1, antiAir: 0.35 },
   { react: 8, aggro: 0.8, block: 0.82, combo: 0.85, special: 0.14, antiAir: 0.7 },
+  { react: 5, aggro: 0.86, block: 0.9, combo: 0.95, special: 0.16, antiAir: 0.85 }, // MASTER
 ];
 const NEXT: Partial<Record<MoveId, MoveId[]>> = { lp: ['lk', 'hp'], lk: ['hp', 'hk'], hp: ['hk', 'special'], hk: ['special'] };
 /** Estilo de cada luchador: multiplica las ganas de atacar, de lanzar la técnica y de guardar distancia,

@@ -209,5 +209,5 @@ export const FIGHTERS: Record<FighterId, FighterDef> = {
   },
 };
 
-export type Difficulty = 0 | 1 | 2;
-export const DIFFICULTY_NAMES = ['FACIL', 'NORMAL', 'DIFICIL'];
+export type Difficulty = 0 | 1 | 2 | 3;
+export const DIFFICULTY_NAMES = ['FACIL', 'NORMAL', 'DIFICIL', 'MASTER'];

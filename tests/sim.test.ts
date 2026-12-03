@@ -3,6 +3,7 @@ import { FIGHTERS, FIGHTER_IDS, FighterId, STAGE_W } from '../src/game/data';
 import { Match } from '../src/game/match';
 import { AI } from '../src/game/ai';
 import { emptyInput } from '../src/game/fighter';
+import { BARRELS, BONUS_X, Bonus } from '../src/game/bonus';
 
 let seed = 12345;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -69,5 +70,24 @@ for (let pi = 0; pi < PAIRS.length; pi++) {
   check(swaps >= 1 && swaps === seen.length - 1, `AL AZAR: cambios de luchador ${swaps}, rounds ${seen.length}`);
   console.log(`AL AZAR: ${seen.join(' -> ')} (${swaps} cambios, round final ${lastRound})`);
 }
+// Fase de bonus: pegando sin parar se rompen los barriles a tiempo; quieto, no; la pila no se mueve
+{
+  for (const id of FIGHTER_IDS) {
+    const b = new Bonus(FIGHTERS[id]);
+    let f = 0;
+    while (!b.done && f++ < 60 * 60) {
+      const me = b.m.f[0], inp = emptyInput();
+      if (Math.abs(b.m.f[1].x - me.x) > 75) inp.right = true; else { const k = f % 40; inp.lp = k === 0; inp.hk = k === 12; inp.hp = k === 26; }
+      b.step(inp); b.m.events.length = 0;
+      if (!b.result) check(b.m.f[1].x === BONUS_X, 'la pila de barriles se ha movido');
+    }
+    check(b.result === 'win' && b.time > 0, `${id} no rompe los barriles a tiempo`);
+  }
+  const idle = new Bonus(FIGHTERS.chapa);
+  let f = 0;
+  while (!idle.done && f++ < 60 * 60) { idle.step(emptyInput()); idle.m.events.length = 0; }
+  check(idle.result === 'lose' && idle.barrels === BARRELS, 'sin pegar, la fase de bonus no se pierde por tiempo');
+}
+
 if (fails) { console.error(`${fails} fallos`); throw new Error('test fallido'); }
 console.log('OK simulación');
