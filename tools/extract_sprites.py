@@ -273,7 +273,11 @@ V2 = {
     }},
     'heredero': {'src': 'heredero2', 'panels': BASE8, 'anims': {
         'walk': ('walk', [0, 1, 2, 3, 4, 5, 6, 6]), 'punch': ('punch', [0, 1, 2, 3, 3, 4]),
-    }},
+    },
+        # en salto y derribo la lámina le pone pantalón oscuro: se repinta con el mostaza del reposo
+        'recolor': {'sel': lambda r, g, b: (r > g) & (g > b + 40) & (r - b > 70),
+                    'where': [('jump', 'bottom', 0.5, range(6)), ('jumpkick', 'bottom', 0.5, [0, 1, 4, 5]),
+                              ('ko', 'right', 0.4, range(5))]}},
     'martin': {'src': 'martin2', 'panels': BASE8},
     # Selu: la lámina nueva trae menos frames en las filas de siempre (y en HIT y SPECIAL sale un solo
     # personaje con otra ropa), así que esas siguen saliendo de la original. De la nueva solo se usan
@@ -562,6 +566,14 @@ def v2_rows(name, cfg, v2, raw_dir=None):
         rows[anim] = fr
         if anim not in BASE8: real.append(anim)
     legacy_names = set(legacy)
+    for anim in ('hit', 'ko'):
+        if anim in rows:
+            rows[anim] = despark_row(rows[anim])
+    rc = v2.get('recolor')
+    if rc:
+        ramp = color_ramp(rows['idle'][0][0], rc['sel'])
+        for anim, region, frac, idx in rc['where']:
+            rows[anim] = [(recolor(rgba, ramp, region, frac) if i in idx else rgba, ax) for i, (rgba, ax) in enumerate(rows[anim])]
     hs = lambda a: [f[0].shape[0] for f in rows[a]]
     scale = {}
     for anim in rows:
@@ -582,6 +594,7 @@ def v2_rows(name, cfg, v2, raw_dir=None):
     for anim, fr in leg.items():
         if anim in ('idle', 'walk'): continue
         rows[anim] = [(rgba, ax) for rgba, ax, s in fr]; scale[anim] = fr[0][2]
+        if anim in ('hit', 'ko'): rows[anim] = despark_row(rows[anim])
     for anim, refs in HEAD_REFS.items():
         if anim not in rows: continue
         got = [head_scale(rows[anim][i][0], tpl, scale[anim]) for i in refs if i < len(rows[anim])]
@@ -632,6 +645,78 @@ def check_rows(name, rows, tpl):
         uniq = len({id(f[0]) for f in fr})
         if len(fr) >= 6 and uniq <= len(fr) // 2:
             print(f'CHECK {name}/{anim}: solo {uniq} dibujos distintos para {len(fr)} frames')
+
+def despark(rgba):
+    """Quita la chispa de impacto que traen dibujada las filas de golpe (el juego ya pinta la suya): manchas
+    amarillas muy saturadas con centro blanco. El amarillo de la ropa no tiene ese centro blanco."""
+    r, g, b, a = [rgba[..., i].astype(int) for i in range(4)]
+    yellow = (a > 0) & (r > 200) & (g > 160) & (b < 150) & (r - b > 90)
+    white = (a > 0) & (np.minimum(np.minimum(r, g), b) > 215)
+    lab, n = ndi.label(ndi.binary_dilation(yellow, iterations=2))
+    kill = np.zeros_like(yellow)
+    for j in range(1, n + 1):
+        comp = lab == j
+        if (comp & yellow).sum() >= 6 and (comp & white).any():
+            # la mancha entera con su halo (los píxeles anaranjados del borde también son de la chispa)
+            halo = ndi.binary_dilation(comp, iterations=2)
+            kill |= halo & ((r + g > 260) | (r - b > 80))
+    if kill.any():
+        rgba = rgba.copy()
+        keep = (rgba[..., 3] > 0) & ~kill
+        # lo que la chispa tapaba dentro del cuerpo se rellena con el color del píxel bueno más cercano;
+        # lo que sobresale del cuerpo pasa a transparente
+        hull = ndi.binary_fill_holes(ndi.binary_closing(keep, iterations=4)) & (rgba[..., 3] > 0)
+        inside = kill & hull
+        _, (iy, ix) = ndi.distance_transform_edt(~keep, return_indices=True)
+        rgba[inside] = rgba[iy[inside], ix[inside]]
+        rgba[kill & ~hull] = 0
+        # quitar lo que quede suelto (rayos de la chispa separados del cuerpo)
+        lab2, n2 = ndi.label(rgba[..., 3] > 0)
+        if n2 > 1:
+            area = ndi.sum(rgba[..., 3] > 0, lab2, range(1, n2 + 1))
+            rgba[np.isin(lab2, [i + 1 for i in range(n2) if area[i] < 40])] = 0
+        return rgba, int(inside.sum())
+    return rgba, 0
+
+def despark_row(fr):
+    """Quita la chispa de toda una fila. Si la chispa tapaba mucho del cuerpo (la cara, casi siempre), el
+    relleno se notaría: ese frame se sustituye por el frame limpio más cercano de la misma fila."""
+    out = [(despark(rgba), ax) for rgba, ax in fr]
+    clean = [i for i, ((_, inside), _) in enumerate(out) if inside <= 30]
+    res = []
+    for i, ((rgba, inside), ax) in enumerate(out):
+        if inside > 30 and clean:
+            j = min(clean, key=lambda c: (abs(c - i), -c))
+            res.append(res[j] if j < i else (out[j][0][0], out[j][1]))
+        else:
+            res.append((rgba, ax))
+    return res
+
+def recolor(rgba, ramp, region, frac):
+    """Pinta con la rampa de colores 'ramp' (de un frame bueno) los grises oscuros de una zona del frame:
+    sirve para la prenda que la IA cambió de color en algunas filas (el pantalón del Heredero)."""
+    rgba = rgba.copy()
+    h, w = rgba.shape[:2]
+    c = rgba[..., :3].astype(int)
+    mx, mn = c.max(2), c.min(2); lum = c.mean(2)
+    zone = np.zeros((h, w), bool)
+    if region == 'bottom': zone[int(h * frac):] = True
+    else: zone[:, int(w * frac):] = True
+    grey = zone & (rgba[..., 3] > 0) & (mx - mn < 28) & (lum > 26) & (lum < 150)
+    if grey.any():
+        lo, hi = lum[grey].min(), lum[grey].max()
+        k = np.clip((lum[grey] - lo) / max(1, hi - lo), 0, 1)
+        idx = np.clip((k * (len(ramp) - 1)).round().astype(int), 0, len(ramp) - 1)
+        rgba[grey, :3] = ramp[idx]
+    return rgba
+
+def color_ramp(rgba, sel):
+    """Rampa de 16 tonos (de oscuro a claro) de los píxeles de rgba que cumplen sel(r, g, b)."""
+    c = rgba[..., :3].astype(int); a = rgba[..., 3] > 0
+    m = a & sel(c[..., 0], c[..., 1], c[..., 2])
+    px = c[m]; lum = px.mean(1); order = np.argsort(lum)
+    chunks = np.array_split(px[order], 16)
+    return np.array([ch.mean(0) for ch in chunks if len(ch)]).astype(np.uint8)
 
 def legacy_row(name, cfg, anim):
     src, y0, y1, x0, x1, n, scale = cfg['rows'][anim]
