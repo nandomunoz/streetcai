@@ -66,7 +66,7 @@ export class Fighter {
   get actionable() { return this.state === 'idle' || this.state === 'walk' || this.state === 'crouch'; }
   get attacking() { return this.state === 'attack' || this.state === 'airattack'; }
   get isDown() { return this.state === 'knockdown' || this.state === 'down' || this.state === 'getup' || this.state === 'ko'; }
-  get crouching() { return this.state === 'crouch' || (this.state === 'blockstun' && this.blockLow) || (this.attacking && !!this.move?.low); }
+  get crouching() { return this.state === 'crouch' || (this.state === 'blockstun' && this.blockLow) || (this.attacking && !!(this.move?.low || this.move?.crouch)); }
   holdingBack() { return this.facing === 1 ? this.inp.left : this.inp.right; }
   canBlock() {
     return this.grounded && (this.actionable || this.state === 'blockstun') && (this.inp.block || this.holdingBack());
@@ -122,6 +122,7 @@ export class Fighter {
     else if (inp.lp && !prev.lp) want = 'lp';
     if ((want === 'lp' || want === 'hp') && this.clock - this.mF < 12) want = 'special';
     else if ((want === 'lk' || want === 'hk') && inp.down) want = 'sw';
+    else if ((want === 'lp' || want === 'hp') && inp.down) want = 'cp';
     else if (want === 'hp' && this.grounded && opp.grounded && !opp.isDown && !opp.attacking && Math.abs(opp.x - this.x) < 62) want = 'th';
     if (want) { this.buf = want; this.bufT = 9; } else if (this.bufT > 0 && --this.bufT === 0) this.buf = null;
 

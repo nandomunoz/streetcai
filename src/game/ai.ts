@@ -99,6 +99,7 @@ export class AI {
     } else {
       if (r < c.aggro) {
         if (r2 < 0.12 * st.sweep) { inp.down = true; press('lk'); }
+        else if (r2 > 0.92) { inp.down = true; press('lp'); }
         else press(r2 < 0.38 ? 'lp' : r2 < 0.65 ? 'lk' : r2 < 0.85 ? 'hp' : 'hk');
         hold = 8;
       } else if (r < c.aggro + 0.2) { inp[back] = true; hold = 12; }

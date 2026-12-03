@@ -214,7 +214,7 @@ FIGHTERS = {
 # pueda pedir siempre los mismos nombres; meta['real'] dice cuáles son dibujos propios.
 # ---------------------------------------------------------------------------------------------
 COUNTS = {'idle': 8, 'walk': 8, 'punch': 6, 'kick': 6, 'jump': 6, 'jumpkick': 6, 'hit': 6, 'ko': 5,
-          'crouch': 4, 'cblock': 2, 'block': 1, 'hpunch': 6, 'special': 6, 'victory': 8, 'intro': 6, 'sweep': 6}
+          'crouch': 4, 'cblock': 2, 'block': 1, 'hpunch': 6, 'special': 6, 'victory': 8, 'intro': 6, 'sweep': 6, 'cpunch': 6}
 FALLBACK = {
     'crouch': ('jump', [0, 0, 0, 0]),
     'cblock': ('jump', [1, 1]),
@@ -727,12 +727,56 @@ def legacy_row(name, cfg, anim):
     order = cfg.get('order', {}).get(anim, range(len(cut)))
     return [(cut[i][0], cut[i][1], scale) for i in order]
 
+def _resize(rgba, k):
+    im = Image.fromarray(rgba, 'RGBA')
+    return np.array(im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.NEAREST))
+
+def compose(base, top, cut_base=0.5, cut_top=0.52):
+    """Frame nuevo con trozos de otros dos del mismo luchador: las piernas de 'base' (de su cintura para
+    abajo) y el tronco y los brazos de 'top' (de su cintura para arriba), con las cinturas a la misma altura y
+    el centro del cuerpo alineado. base y top: (rgba, ancla_x, escala); el resultado va a la escala de base."""
+    (b, bax, bs), (t, tax, ts) = base, top
+    t = _resize(t, ts / bs); tax = tax * ts / bs
+    hb, wb = b.shape[:2]; ht, wt = t.shape[:2]
+    yb, yt = int(hb * cut_base), int(ht * cut_top)
+    legs, torso = b[yb:], t[:yt]
+    # lienzo: el tronco encima de la cintura de las piernas, alineando las anclas
+    left = int(round(min(0, bax - tax)))  # desplazamiento del tronco respecto a las piernas (en x)
+    x_t = int(round(bax - tax)) - left; x_b = -left
+    W = max(x_b + wb, x_t + wt); H = yt + (hb - yb)
+    out = np.zeros((H, W, 4), np.uint8)
+    out[yt:, x_b:x_b + wb] = legs
+    # el tronco tapa a las piernas donde se solapan (unos píxeles por debajo de la cintura para coserlos)
+    seam = min(6, hb - yb)
+    t2 = t[:min(ht, yt + seam)]
+    region = out[:t2.shape[0], x_t:x_t + wt]
+    m = t2[..., 3] > 0
+    region[m] = t2[m]
+    ys, xs = np.where(out[..., 3] > 0)
+    out = out[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    return out, bax + x_b - xs.min() + (0), bs
+
+# Dónde se corta la pose agachada para el puño agachado (fracción de su altura): más abajo si sus puños quedan
+# por debajo de la cintura y se verían repetidos.
+CPUNCH_CUT = {'tiza': 0.64}
+
+def add_crouch_punch(name, rows):
+    """Puño agachado compuesto: piernas del agachado (o del despegue del salto) + brazo del puñetazo."""
+    base = rows['crouch'][0] if 'crouch' in rows else rows['jump'][0]
+    p = rows['punch']
+    cut = CPUNCH_CUT.get(name, 0.5)
+    guard = compose(base, p[0], cut, 0.5)
+    hit1 = compose(base, p[1], cut, 0.5)
+    hit2 = compose(base, p[3] if len(p) > 3 else p[-1], cut, 0.5)
+    rows['cpunch'] = [guard, hit1, hit2, hit2, hit1, guard]
+
 def extract(name, cfg, contact_dir=None):
     meta = {'frames': {}, 'anims': {}}
     if name in V2 and name not in ORIGINAL:
         rows, real = v2_rows(name, cfg, V2[name], contact_dir)
     else:
         rows, real = {anim: legacy_row(name, cfg, anim) for anim in cfg['rows']}, []
+    add_crouch_punch(name, rows)
     rows = {a: rows[a] for a in COUNTS if a in rows}
     # cada dibujo se guarda una vez; los frames repetidos apuntan al mismo recorte
     uniq, frame_ref = [], {}

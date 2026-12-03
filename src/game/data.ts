@@ -8,15 +8,15 @@ export const SPRITE_SCALE = 1.1;
 export const ROUND_TIME = 99;
 export const ROUNDS_TO_WIN = 2;
 
-/** sw: barrida (abajo + patada); th: agarre (puño fuerte pegado al rival). */
-export type MoveId = 'lp' | 'hp' | 'lk' | 'hk' | 'jk' | 'special' | 'sw' | 'th';
+/** sw: barrida (abajo + patada); th: agarre (puño fuerte pegado al rival); cp: puño agachado (abajo + puño). */
+export type MoveId = 'lp' | 'hp' | 'lk' | 'hk' | 'jk' | 'special' | 'sw' | 'th' | 'cp';
 
 /** Caja relativa al luchador: x = distancia hacia delante, y = altura sobre el suelo. */
 export interface Box { x: number; y: number; w: number; h: number }
 
 export interface MoveData {
   id: MoveId;
-  anim: 'punch' | 'hpunch' | 'kick' | 'jumpkick' | 'special' | 'sweep';
+  anim: 'punch' | 'hpunch' | 'kick' | 'jumpkick' | 'special' | 'sweep' | 'cpunch';
   startup: number;
   active: number;
   recovery: number;
@@ -36,6 +36,8 @@ export interface MoveData {
   low?: boolean;
   /** Golpe desde arriba (patada en salto): no se bloquea agachado. */
   overhead?: boolean;
+  /** Se hace agachado: la zona que se puede golpear es la del agachado. */
+  crouch?: boolean;
   /** Agarre: no se puede bloquear. */
   unblockable?: boolean;
   /** Frames de animación por fase (startup / active / recovery). */
@@ -69,6 +71,11 @@ const BASE_MOVES: Record<MoveId, MoveData> = {
     id: 'sw', anim: 'sweep', startup: 8, active: 6, recovery: 21, damage: 9, hitstun: 20, blockstun: 14, push: 4,
     hitbox: { x: 10, y: 0, w: 80, h: 30 }, level: 3, kick: true, low: true, knockdown: true, lunge: 3.2,
     timeline: { s: [0, 1], a: [2], r: [3, 4, 5] },
+  },
+  // Puño agachado: rápido, a media altura, sin derribar; esquiva los golpes altos.
+  cp: {
+    id: 'cp', anim: 'cpunch', startup: 5, active: 3, recovery: 9, damage: 6, hitstun: 15, blockstun: 9, push: 3,
+    hitbox: { x: 8, y: 50, w: 60, h: 26 }, level: 1, crouch: true, timeline: { s: [0, 1], a: [2], r: [4, 5] },
   },
   // Agarre: muy corto, no se bloquea; el puño fuerte pegado a un rival en el suelo lo convierte en agarre.
   th: {

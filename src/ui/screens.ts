@@ -813,12 +813,12 @@ export function moveList(id: FighterId, touch: boolean): [string, string][] {
   const d = FIGHTERS[id];
   return touch ? [
     ['PUÑO FLOJO / FUERTE', 'P / PF'], ['PATADA FLOJA / FUERTE', 'K / KF'],
-    ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + K'], ['AGARRE', 'PEGADO + PF'],
+    ['PUÑO AGACHADO', 'ABAJO + P'], ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + K'], ['AGARRE', 'PEGADO + PF'],
     [d.specialName, 'SP'], ['SUPER', 'BARRA LLENA + SP'],
     ['BLOQUEO', 'ATRAS O BLQ (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
   ] : [
     ['PUÑO FLOJO / FUERTE', 'F / T'], ['PATADA FLOJA / FUERTE', 'G / Y'],
-    ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + G O Y'], ['AGARRE', 'PEGADO + T'],
+    ['PUÑO AGACHADO', 'ABAJO + F O T'], ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + G O Y'], ['AGARRE', 'PEGADO + T'],
     [d.specialName, 'H  (O CUARTO DE LUNA + PUÑO)'], ['SUPER', 'BARRA LLENA + ESPECIAL'],
     ['BLOQUEO', 'ATRAS O R (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
   ];
