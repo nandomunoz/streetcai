@@ -100,6 +100,8 @@ async function boot() {
 
   if (touch) { setupTouch(touchRoot, input.touch); document.body.classList.add('touch'); }
   const setScreen = (s: Screen) => {
+    // la música cambia de estilo al entrar o salir del combate
+    if ((s === 'fight') !== (screen === 'fight')) { audio.stopMusic(); if (s !== 'fight') audio.setStyle('menu'); }
     screen = s;
     document.body.dataset.screen = s;
     titleIdle = 0;
@@ -141,6 +143,7 @@ async function boot() {
     paused = false; endT = 0;
     r.resetFight();
     audio.play('start');
+    audio.setStyle(fightStage);
     setScreen('fight');
     // en el arcade, adelanta el siguiente rival mientras se pelea
     const next = !settings.twoPlayers ? ladder[stage + 1] : undefined;
@@ -229,6 +232,8 @@ async function boot() {
     else if (a === 'menu') { paused = false; audio.play('select'); setScreen('select'); }
     else if (a === 'resume') paused = false;
     else if (a === 'dummy') { dummy = (dummy + 1) % DUMMY.length; audio.play('select'); }
+    else if (a === 'opt:music') { audio.setMusicOn(!audio.musicOn); audio.play('select'); if (paused) draw(); }
+    else if (a === 'opt:sfx') { audio.setSfxOn(!audio.sfxOn); audio.play('select'); if (paused) draw(); }
     else if (a === 'pause') { if (screen === 'fight' && match && match.phase !== 'matchEnd') paused = !paused; }
     else if (a === 'title') { audio.play('start'); audio.voice('select'); setScreen('select'); }
     else if (a === 'continue:yes') { if (overT < 0 && contT > 20) goVersus(); }
@@ -246,7 +251,7 @@ async function boot() {
     else if (screen === 'select') act(hitButton(selectButtons(settings), x, y));
     else if (screen === 'result') { if (champT > 0) skipChampion(); else act(hitButton(resultButtons(), x, y)); }
     else if (screen === 'versus') act('skip');
-    else if (screen === 'fight' && paused) act(hitButton(pauseButtons(settings.training ? DUMMY[dummy] : undefined), x, y));
+    else if (screen === 'fight' && paused) act(hitButton(pauseButtons(settings.training ? DUMMY[dummy] : undefined, audio), x, y));
     else if (screen === 'continue') act(overT >= 0 ? 'continue:no' : touch ? hitButton(continueButtons(), x, y) : 'continue:yes');
     else audio.init();
   });
@@ -447,7 +452,9 @@ async function boot() {
     for (const e of m.events) {
       if (e.type === 'ko') audio.voice(m.message === 'K.O.' ? 'ko' : 'time');
       if (e.type === 'super' && e.who !== undefined) { audio.play('guardbreak'); audio.voice(`super_${m.f[e.who].def.id}`); }
-      if (e.type === 'hit') audio.play(e.heavy ? 'heavy' : e.kick ? 'kick' : 'punch');
+      if (e.type === 'hit') { audio.play(e.heavy ? 'heavy' : e.kick ? 'kick' : 'punch'); if (e.heavy && e.who !== undefined) audio.grunt(m.f[e.who].def.id, 'pain'); }
+      else if (e.type === 'projectile' && e.who !== undefined) audio.projSfx(m.f[e.who].def.proj.kind);
+      else if (e.type === 'whoosh' && e.heavy && e.who !== undefined && Math.random() < 0.6) { audio.play('whoosh'); audio.grunt(m.f[e.who].def.id, 'attack'); }
       else if (SFX[e.type]) audio.play(SFX[e.type]);
     }
     r.consume(m.events);
@@ -469,7 +476,7 @@ async function boot() {
         if (lastMove) r.text(lastMove, VW / 2, VH - 34, 6, '#fff', 'center');
       }
       if (demoMode) drawDemoOverlay(r, touch);
-      else if (paused) drawPause(r, match.f[0].def.id, touch, settings.training ? DUMMY[dummy] : undefined);
+      else if (paused) drawPause(r, match.f[0].def.id, touch, settings.training ? DUMMY[dummy] : undefined, audio);
     } else if (screen === 'continue' && match) {
       const w = match.matchWinner < 0 ? 1 : match.matchWinner;
       drawContinue(r, match.f[w].def.id, match.f[1 - w].def.id, quote, contT, overT, touch);

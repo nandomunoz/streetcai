@@ -225,7 +225,7 @@ export class Match {
       }
       this.hitstop = def.hp <= 0 ? 14 : m.heavy ? 8 : 5;
       this.shake = m.heavy ? 6 : 3;
-      this.events.push({ type: 'hit', x: px, y: py, heavy: m.heavy, kick: m.kick });
+      this.events.push({ type: 'hit', x: px, y: py, heavy: m.heavy, kick: m.kick, who: def.idx });
     }
     if (atWall && !isProj && att.grounded) att.kb = -dir * m.push * 0.8;
   }

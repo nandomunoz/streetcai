@@ -825,24 +825,33 @@ export function moveList(id: FighterId, touch: boolean): [string, string][] {
 }
 
 /** Pausa: botones y, debajo, los movimientos del luchador del J1. train: opción del saco de boxeo. */
-export function drawPause(r: Renderer, id?: FighterId, touch = false, train?: string): Button[] {
+/** Opciones de sonido que enseña la pausa. */
+export interface SoundOpts { musicOn: boolean; sfxOn: boolean }
+export function drawPause(r: Renderer, id?: FighterId, touch = false, train?: string, snd?: SoundOpts): Button[] {
   r.begin();
   const c = r.ctx;
   c.fillStyle = 'rgba(0,0,20,0.72)'; c.fillRect(0, 0, VW, VH);
   r.bigText('PAUSA', VW / 2, 62, 30);
-  const bs = pauseButtons(train);
-  for (const b of bs) drawButton(r, b, 9);
+  const bs = pauseButtons(train, snd);
+  for (const b of bs) drawButton(r, b, b.h < 24 ? 7 : 9);
   if (id) {
-    const list = moveList(id, touch), y0 = 150;
+    const list = moveList(id, touch), y0 = 170;
     r.text(`MOVIMIENTOS DE ${FIGHTERS[id].name}`, VW / 2, y0, 8, '#ffd800', 'center');
     list.forEach(([n, how], i) => {
-      r.text(n, VW / 2 - 12, y0 + 22 + i * 18, 7, '#fff', 'right');
-      r.text(how, VW / 2 + 12, y0 + 22 + i * 18, 7, '#9fd8ff', 'left');
+      r.text(n, VW / 2 - 12, y0 + 18 + i * 17, 7, '#fff', 'right');
+      r.text(how, VW / 2 + 12, y0 + 18 + i * 17, 7, '#9fd8ff', 'left');
     });
   }
   return bs;
 }
-export function pauseButtons(train?: string): Button[] {
+export function pauseButtons(train?: string, snd?: SoundOpts): Button[] {
+  const sound: Button[] = snd ? [
+    { x: 200, y: 132, w: 116, h: 18, label: `MUSICA: ${snd.musicOn ? 'SI' : 'NO'}`, action: 'opt:music', on: snd.musicOn },
+    { x: 324, y: 132, w: 116, h: 18, label: `EFECTOS: ${snd.sfxOn ? 'SI' : 'NO'}`, action: 'opt:sfx', on: snd.sfxOn },
+  ] : [];
+  return [...sound, ...pauseMain(train)];
+}
+function pauseMain(train?: string): Button[] {
   if (train) return [
     { x: 60, y: 96, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
     { x: 240, y: 96, w: 160, h: 30, label: `SACO: ${train}`, action: 'dummy' },
