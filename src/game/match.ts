@@ -5,7 +5,7 @@ import { Fighter, GameEvent, Input, Rect, overlap } from './fighter';
 export interface Projectile { x: number; y: number; vx: number; owner: number; damage: number; t: number; alive: boolean; big: boolean }
 export type Phase = 'intro' | 'fight' | 'ko' | 'matchEnd';
 
-interface HitInfo { damage: number; hitstun: number; blockstun: number; push: number; knockdown?: boolean; heavy?: boolean; kick?: boolean; noMeter?: boolean }
+interface HitInfo { damage: number; hitstun: number; blockstun: number; push: number; knockdown?: boolean; heavy?: boolean; kick?: boolean; noMeter?: boolean; low?: boolean; overhead?: boolean; unblockable?: boolean; id?: string }
 
 const WALL = 30;
 const MAX_SEP = 560;
@@ -19,6 +19,11 @@ export class Match {
   phaseT = 0;
   round = 1;
   timer = ROUND_TIME;
+  /** Rounds que hay que ganar y segundos por round (0 = sin reloj); se pueden cambiar antes del primer step. */
+  roundsToWin = ROUNDS_TO_WIN;
+  roundTime = ROUND_TIME;
+  /** Supervivencia: vida con la que empieza el J1 (se arrastra de un combate a otro). */
+  startHp0 = 0;
   private tick = 0;
   hitstop = 0;
   /** Congelación dramática al lanzar un súper. */
@@ -30,8 +35,13 @@ export class Match {
   matchWinner = -1;
   perfect = false;
   combo: [number, number] = [0, 0];
+  /** Daño acumulado del combo en curso de cada luchador. */
+  comboDmg: [number, number] = [0, 0];
+  private firstHit = false;
   comboT: [number, number] = [0, 0];
   frame = 0;
+  /** Entrenamiento: sin reloj ni KO; la vida se recupera al acabar cada combo. */
+  training = false;
 
   /** Se llama al empezar cada round a partir del segundo (antes de colocar a los luchadores): permite
    *  cambiarles el luchador (def), como hace el modo AL AZAR. */
@@ -42,14 +52,22 @@ export class Match {
     this.startRound();
   }
 
+  /** Aplica la configuración (rounds, tiempo, vida inicial) al round que ya está preparado. */
+  configure(o: { roundsToWin?: number; roundTime?: number; startHp0?: number }) {
+    Object.assign(this, o);
+    this.timer = this.roundTime || 99;
+    if (this.startHp0 > 0) this.f[0].hp = Math.min(this.f[0].def.maxHp, this.startHp0);
+  }
+
   private roundsStarted = 0;
   private startRound() {
     if (this.roundsStarted++ > 0) this.onRound?.(this);
     this.f[0].reset(STAGE_W / 2 - 110, 1);
     this.f[1].reset(STAGE_W / 2 + 110, -1);
     this.projectiles = [];
-    this.timer = ROUND_TIME; this.tick = 0; this.phase = 'intro'; this.phaseT = 0;
-    this.roundWinner = -1; this.perfect = false; this.hitstop = 0; this.combo = [0, 0];
+    this.timer = this.roundTime || 99; this.tick = 0;
+    if (this.startHp0 > 0) this.f[0].hp = Math.min(this.f[0].def.maxHp, this.startHp0); this.phase = 'intro'; this.phaseT = 0;
+    this.roundWinner = -1; this.perfect = false; this.hitstop = 0; this.combo = [0, 0]; this.comboDmg = [0, 0]; this.firstHit = false;
   }
 
   private threat(i: number): boolean {
@@ -62,7 +80,7 @@ export class Match {
     this.frame++;
     this.phaseT++;
     if (this.shake > 0) this.shake *= 0.85;
-    for (let i = 0; i < 2; i++) if (this.comboT[i] > 0 && --this.comboT[i] === 0) this.combo[i] = 0;
+    for (let i = 0; i < 2; i++) if (this.comboT[i] > 0 && --this.comboT[i] === 0) { this.combo[i] = 0; this.comboDmg[i] = 0; }
 
     if (this.phase === 'intro') {
       this.message = this.phaseT < 75 ? `ROUND ${this.round}` : '¡A PELEAR!';
@@ -91,7 +109,10 @@ export class Match {
     this.updateProjectiles();
 
     if (fighting) {
-      if (++this.tick >= 60) { this.tick = 0; this.timer = Math.max(0, this.timer - 1); }
+      if (this.training || this.roundTime === 0) {
+        this.timer = 99;
+        if (this.training) for (const f of this.f) if (f.hp < f.def.maxHp && this.combo[1 - f.idx] === 0 && !f.isDown && f.state !== 'hit') f.hp = Math.min(f.def.maxHp, f.hp + 2);
+      } else if (++this.tick >= 60) { this.tick = 0; this.timer = Math.max(0, this.timer - 1); }
       const dead = this.f.map((x) => x.hp <= 0);
       if (dead[0] || dead[1]) this.endRound(dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0, 'K.O.');
       else if (this.timer === 0) {
@@ -103,7 +124,7 @@ export class Match {
       if (this.phaseT >= 80 && w >= 0 && this.f[w].actionable) this.f[w].setState('victory');
       if (this.phaseT === 80) this.message = w < 0 ? 'EMPATE' : this.perfect ? '¡PERFECTO!' : `${this.f[w].def.name} GANA`;
       if (this.phaseT >= 230) {
-        if (w >= 0 && this.f[w].wins >= ROUNDS_TO_WIN) { this.phase = 'matchEnd'; this.matchWinner = w; this.message = ''; }
+        if (w >= 0 && this.f[w].wins >= this.roundsToWin) { this.phase = 'matchEnd'; this.matchWinner = w; this.message = ''; }
         else { if (w >= 0) this.round++; this.startRound(); }
       }
     }
@@ -113,6 +134,9 @@ export class Match {
     this.phase = 'ko'; this.phaseT = 0; this.roundWinner = winner; this.message = msg;
     if (winner >= 0) {
       this.f[winner].wins++;
+      // por tiempo, el perdedor se queda agotado
+      const loser = this.f[1 - winner];
+      if (msg === '¡TIEMPO!' && loser.actionable) { loser.state = 'stunned'; loser.t = 0; loser.stun = loser.stunTotal = 9999; loser.tired = true; loser.guarding = false; }
       this.perfect = this.f[winner].hp >= this.f[winner].def.maxHp;
     }
     this.events.push({ type: 'ko', x: 0, y: 0 });
@@ -172,7 +196,9 @@ export class Match {
   private applyHit(att: Fighter, def: Fighter, m: HitInfo, px: number, py: number, isProj: boolean) {
     const dir = def.x === att.x ? att.facing : Math.sign(def.x - att.x);
     const atWall = def.x <= WALL + 1 || def.x >= STAGE_W - WALL - 1;
-    if (def.canBlock()) {
+    // bajo: solo agachado; desde arriba: solo de pie; agarre: nunca
+    const blockOk = !m.unblockable && !(m.low && !def.inp.down) && !(m.overhead && def.inp.down);
+    if (blockOk && def.canBlock()) {
       def.blockLow = def.inp.down;
       def.state = 'blockstun'; def.t = 0; def.stun = def.stunTotal = m.blockstun; def.guarding = true;
       def.kb = dir * m.push * 0.9;
@@ -187,9 +213,16 @@ export class Match {
       this.events.push({ type: 'block', x: px, y: py });
     } else {
       const scale = Math.max(0.5, 1 - 0.1 * def.comboHits);
-      const dmg = Math.max(1, Math.round(m.damage * att.def.power * scale));
+      // contra: pillar al rival mientras arranca su ataque hace más daño
+      const counter = !isProj && def.attacking && !!def.move && def.t < def.move.startup;
+      const dmg = Math.max(1, Math.round(m.damage * att.def.power * scale * (counter ? 1.25 : 1)));
+      if (def.comboHits === 0) this.comboDmg[att.idx] = 0;
+      this.comboDmg[att.idx] += dmg;
+      if (counter) this.events.push({ type: 'counter', x: def.x, y: 150, who: att.idx });
+      if (!this.firstHit) { this.firstHit = true; this.events.push({ type: 'first', x: def.x, y: 150, who: att.idx }); }
+      if (m.unblockable) this.events.push({ type: 'throw', x: def.x, y: 80, who: att.idx });
       def.comboHits++;
-      def.hp = Math.max(0, def.hp - dmg);
+      def.hp = Math.max(this.training ? 1 : 0, def.hp - dmg);
       if (!m.noMeter) att.meter = Math.min(100, att.meter + dmg * 0.75);
       def.meter = Math.min(100, def.meter + dmg * 0.45);
       def.flash = 7; def.guarding = false; def.move = null;
@@ -205,7 +238,7 @@ export class Match {
       }
       this.hitstop = def.hp <= 0 ? 14 : m.heavy ? 8 : 5;
       this.shake = m.heavy ? 6 : 3;
-      this.events.push({ type: 'hit', x: px, y: py, heavy: m.heavy, kick: m.kick });
+      this.events.push({ type: 'hit', x: px, y: py, heavy: m.heavy, kick: m.kick, who: def.idx });
     }
     if (atWall && !isProj && att.grounded) att.kb = -dir * m.push * 0.8;
   }

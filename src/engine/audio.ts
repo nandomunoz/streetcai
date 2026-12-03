@@ -1,4 +1,20 @@
 // Audio 100% sintetizado con Web Audio (sin ficheros): efectos y música arcade con cadencia andaluza.
+/** Ritmo de la música según el escenario (el mismo sintetizador con otro tempo, tono, palmas y bajo). */
+interface MusicStyle { bpm: number; tr: number; claps: number[]; bass: OscillatorType; lead: number }
+const STYLES: Record<string, MusicStyle> = {
+  menu: { bpm: 148, tr: 0, claps: [4, 12], bass: 'triangle', lead: 0 },
+  plaza: { bpm: 148, tr: 0, claps: [4, 12], bass: 'triangle', lead: 0 },
+  caleta: { bpm: 132, tr: 2, claps: [0, 6, 8, 12], bass: 'triangle', lead: 0 },          // tanguillo
+  santamaria: { bpm: 172, tr: -1, claps: [3, 6, 8, 10, 12], bass: 'triangle', lead: 0 }, // bulería
+  candelaria: { bpm: 118, tr: -2, claps: [8], bass: 'square', lead: 0 },                 // pasodoble
+  falla: { bpm: 160, tr: 5, claps: [2, 6, 10, 14], bass: 'triangle', lead: 12 },         // chirigota
+  rinconada: { bpm: 140, tr: 3, claps: [4, 10, 12], bass: 'triangle', lead: 0 },
+  zonafranca: { bpm: 150, tr: -4, claps: [4, 12], bass: 'sawtooth', lead: 0 },
+  tiza: { bpm: 156, tr: -3, claps: [2, 4, 10, 12], bass: 'sawtooth', lead: -12 },        // jefe final
+};
+/** Tono de los gritos de cada luchador (semitonos respecto a un grito medio). */
+const VOICE_PITCH: Record<string, number> = { chapa: -3, ares: 0, alba: -5, martin: -2, selu: 2, canijo: -8, bizcocho: 1, heredero: 5, tiza: -6 };
+
 export type Sfx = 'punch' | 'kick' | 'heavy' | 'block' | 'jump' | 'land' | 'whoosh' | 'ko' | 'special' | 'select' | 'start' | 'win' | 'fall' | 'guardbreak' | 'tick' | 'gameover' | 'coin';
 
 const N = (semi: number) => 440 * Math.pow(2, semi / 12); // semitonos respecto a La4
@@ -12,6 +28,51 @@ export class AudioManager {
   private step = 0;
   private nextT = 0;
   muted = false;
+  /** Opciones de la pausa (se recuerdan entre partidas). */
+  musicOn = true;
+  sfxOn = true;
+  private style: MusicStyle = STYLES.menu;
+  constructor() {
+    try { this.musicOn = localStorage.getItem('sc-music') !== '0'; this.sfxOn = localStorage.getItem('sc-sfx') !== '0'; } catch { /* sin almacenamiento */ }
+  }
+  setMusicOn(on: boolean) { this.musicOn = on; try { localStorage.setItem('sc-music', on ? '1' : '0'); } catch { /* */ } if (on) this.startMusic(); else this.stopMusic(); }
+  setSfxOn(on: boolean) { this.sfxOn = on; try { localStorage.setItem('sc-sfx', on ? '1' : '0'); } catch { /* */ } }
+  /** Cambia el estilo de la música (escenario del combate o 'menu'). */
+  setStyle(id: string) { this.style = STYLES[id] || STYLES.menu; }
+
+  /** Grito sintetizado (sin voces grabadas): dos dientes de sierra a través de dos formantes de vocal. */
+  grunt(id: string, kind: 'attack' | 'pain') {
+    if (!this.ctx || this.muted || !this.sfxOn) return;
+    const c = this.ctx, t = c.currentTime, p = VOICE_PITCH[id] ?? 0;
+    const f0 = 150 * Math.pow(2, p / 12) * (kind === 'pain' ? 1.25 : 1), dur = kind === 'pain' ? 0.22 : 0.16;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const [fq, q] of [[kind === 'pain' ? 750 : 650, 6], [kind === 'pain' ? 1250 : 1100, 8]]) {
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q; bp.connect(g);
+      for (const det of [0, 7]) {
+        const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * (kind === 'pain' ? 0.7 : 0.85), t + dur);
+        o.connect(bp); o.start(t); o.stop(t + dur + 0.02);
+      }
+    }
+    g.connect(this.master);
+    if (id === 'selu') setTimeout(() => this.grunt('canijo', kind), 60); // el dúo grita a dos voces
+  }
+
+  /** Sonido de cada técnica al salir. */
+  projSfx(kind: string) {
+    if (!this.ctx || this.muted || !this.sfxOn) return;
+    const t = this.ctx.currentTime;
+    switch (kind) {
+      case 'viento': this.burst(1200, 0.45, 0.5, 'bandpass'); this.burst(600, 0.5, 0.3, 'lowpass', t + 0.05); break;
+      case 'ola': this.burst(500, 0.6, 0.7); this.burst(2500, 0.4, 0.2, 'highpass', t + 0.1); break;
+      case 'sombrero': for (let i = 0; i < 4; i++) this.burst(2000, 0.05, 0.25, 'bandpass', t + i * 0.07); break;
+      case 'notas': case 'copla': [0, 4, 7].forEach((s, i) => this.tone('square', N(s + (kind === 'copla' ? 5 : 0)), N(s + (kind === 'copla' ? 5 : 0)), 0.1, 0.12, t + i * 0.07)); break;
+      case 'quejio': this.tone('sawtooth', N(-2), N(1), 0.45, 0.16); this.tone('sine', N(10), N(12), 0.45, 0.1); break;
+      case 'nube': this.tone('sawtooth', 90, 55, 0.5, 0.35); this.burst(250, 0.5, 0.6); break;
+      case 'tiza': this.tone('square', 1800, 2400, 0.08, 0.1); this.burst(5000, 0.12, 0.25, 'highpass', t + 0.02); break;
+      default: this.play('special');
+    }
+  }
   /** Música retenida (pantalla de moneda e intro de la portada). */
   private musicHold = false;
 
@@ -53,7 +114,7 @@ export class AudioManager {
   }
 
   play(name: Sfx) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.sfxOn) return;
     switch (name) {
       case 'punch': this.burst(1400, 0.09, 0.8); this.tone('square', 180, 70, 0.08, 0.3); break;
       case 'kick': this.burst(900, 0.12, 0.9); this.tone('sine', 150, 50, 0.12, 0.5); break;
@@ -137,25 +198,26 @@ export class AudioManager {
   }
 
   startMusic() {
-    if (!this.ctx || this.timer !== null || this.musicHold) return;
+    if (!this.ctx || this.timer !== null || this.musicHold || !this.musicOn) return;
     this.step = 0; this.nextT = this.ctx.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), 40);
   }
   stopMusic() { if (this.timer !== null) { clearInterval(this.timer); this.timer = null; } }
 
   private schedule() {
-    const c = this.ctx!; const dt = 60 / 148 / 4;
+    const c = this.ctx!, st = this.style; const dt = 60 / st.bpm / 4;
     while (this.nextT < c.currentTime + 0.15) {
       const bar = Math.floor(this.step / 16) % 4, s = this.step % 16, t = this.nextT;
-      const root = AudioManager.ROOTS[bar];
-      if (s % 2 === 0) this.tone('triangle', N(root + (s % 8 === 6 ? 7 : 0)), N(root + (s % 8 === 6 ? 7 : 0)), dt * 1.8, 0.5, t, this.musicGain);
+      const root = AudioManager.ROOTS[bar] + st.tr;
+      if (s % 2 === 0) this.tone(st.bass, N(root + (s % 8 === 6 ? 7 : 0)), N(root + (s % 8 === 6 ? 7 : 0)), dt * 1.8, st.bass === 'triangle' ? 0.5 : 0.18, t, this.musicGain);
       if (s % 4 === 2) { // rasgueo
         [0, AudioManager.THIRD[bar], 7].forEach((iv) => this.tone('square', N(root + 12 + iv), N(root + 12 + iv), dt * 0.9, 0.07, t, this.musicGain));
       }
       const lead = AudioManager.LEAD[bar][s];
-      if (lead >= 0) this.tone('square', N(lead - 12), N(lead - 12), dt * 0.95, 0.13, t, this.musicGain);
+      if (lead >= 0) this.tone('square', N(lead - 12 + st.tr + st.lead), N(lead - 12 + st.tr + st.lead), dt * 0.95, 0.13, t, this.musicGain);
       if (s % 4 === 0) this.tone('sine', 130, 40, 0.1, 0.7, t, this.musicGain);
-      if (s % 8 === 4) this.burst(1800, 0.09, 0.35, 'bandpass', t, this.musicGain);
+      // palmas: el compás de cada estilo
+      if (st.claps.includes(s)) this.burst(1800, 0.09, 0.35, 'bandpass', t, this.musicGain);
       if (s % 2 === 1) this.burst(7000, 0.03, 0.12, 'highpass', t, this.musicGain);
       this.nextT += dt; this.step++;
     }

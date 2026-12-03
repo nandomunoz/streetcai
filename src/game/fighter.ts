@@ -14,9 +14,16 @@ export type State =
   | 'dash' | 'blockstun' | 'hit' | 'stunned' | 'knockdown' | 'down' | 'getup' | 'ko' | 'victory';
 
 export interface GameEvent {
-  type: 'hit' | 'block' | 'dust' | 'jump' | 'land' | 'whoosh' | 'ko' | 'special' | 'projectile' | 'guardbreak' | 'fall' | 'clash' | 'super';
+  type: 'hit' | 'block' | 'dust' | 'jump' | 'land' | 'whoosh' | 'ko' | 'special' | 'projectile' | 'guardbreak' | 'fall' | 'clash' | 'super'
+    | 'counter' | 'first' | 'throw';
   x: number; y: number; heavy?: boolean; kick?: boolean; who?: number;
 }
+
+/** Frames que el renderer y las pantallas piden sin pasar por Fighter.frame() (el test de atlas los comprueba). */
+export const RENDER_FRAMES = [
+  ...Array.from({ length: 8 }, (_, i) => `victory_${i}`), ...Array.from({ length: 8 }, (_, i) => `walk_${i}`),
+  ...Array.from({ length: 8 }, (_, i) => `idle_${i}`), 'ko_4',
+];
 
 export interface Rect { l: number; r: number; b: number; t: number }
 export const overlap = (a: Rect, b: Rect) => a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
@@ -38,6 +45,8 @@ export class Fighter {
   flash = 0;
   guarding = false; blockLow = false;
   landed = false;
+  /** Perdió por tiempo: se queda agotado (sin estrellas de mareo). */
+  tired = false;
   inp: Input = emptyInput();
   private buf: MoveId | null = null;
   private bufT = 0;
@@ -49,7 +58,7 @@ export class Fighter {
   reset(x: number, facing: 1 | -1) {
     this.x = x; this.y = 0; this.vx = this.vy = this.kb = 0; this.facing = facing;
     this.hp = this.def.maxHp; this.guard = 100; this.state = 'idle'; this.t = 0; this.move = null;
-    this.stun = 0; this.comboHits = 0; this.flash = 0; this.guarding = false; this.buf = null; this.landed = false;
+    this.stun = 0; this.comboHits = 0; this.flash = 0; this.guarding = false; this.buf = null; this.landed = false; this.tired = false;
     this.inp = emptyInput();
   }
 
@@ -57,7 +66,7 @@ export class Fighter {
   get actionable() { return this.state === 'idle' || this.state === 'walk' || this.state === 'crouch'; }
   get attacking() { return this.state === 'attack' || this.state === 'airattack'; }
   get isDown() { return this.state === 'knockdown' || this.state === 'down' || this.state === 'getup' || this.state === 'ko'; }
-  get crouching() { return this.state === 'crouch' || (this.state === 'blockstun' && this.blockLow); }
+  get crouching() { return this.state === 'crouch' || (this.state === 'blockstun' && this.blockLow) || (this.attacking && !!(this.move?.low || this.move?.crouch)); }
   holdingBack() { return this.facing === 1 ? this.inp.left : this.inp.right; }
   canBlock() {
     return this.grounded && (this.actionable || this.state === 'blockstun') && (this.inp.block || this.holdingBack());
@@ -112,6 +121,9 @@ export class Fighter {
     else if (inp.lk && !prev.lk) want = 'lk';
     else if (inp.lp && !prev.lp) want = 'lp';
     if ((want === 'lp' || want === 'hp') && this.clock - this.mF < 12) want = 'special';
+    else if ((want === 'lk' || want === 'hk') && inp.down) want = 'sw';
+    else if ((want === 'lp' || want === 'hp') && inp.down) want = 'cp';
+    else if (want === 'hp' && this.grounded && opp.grounded && !opp.isDown && !opp.attacking && Math.abs(opp.x - this.x) < 62) want = 'th';
     if (want) { this.buf = want; this.bufT = 9; } else if (this.bufT > 0 && --this.bufT === 0) this.buf = null;
 
     if (this.flash > 0) this.flash--;
@@ -171,7 +183,7 @@ export class Fighter {
         const m = this.move!;
         this.vx = this.t < m.startup && m.lunge ? this.facing * m.lunge : 0;
         if (m.projectile && this.t === m.startup) ev.push({ type: 'projectile', x: this.x + this.facing * 46, y: 96, who: this.idx, heavy: this.isSuper });
-        if (this.moveHit && this.buf && this.t >= m.startup && this.def.moves[this.buf].level > m.level && this.buf !== 'jk') {
+        if (this.moveHit && this.buf && this.t >= m.startup && this.def.moves[this.buf].level > m.level && this.buf !== 'jk' && this.buf !== 'th') {
           if (this.buf !== 'special' || canSpecial) { this.startMove(this.buf, canSpecial, ev); break; }
         }
         if (this.t >= m.startup + m.active + m.recovery) { this.setState('idle'); this.move = null; }
@@ -179,6 +191,8 @@ export class Fighter {
       }
       case 'blockstun': case 'hit': case 'stunned':
         this.vx = 0;
+        // mareado: machacar botones o la palanca acorta el mareo
+        if (this.state === 'stunned' && !this.tired && (['lp', 'hp', 'lk', 'hk', 'left', 'right'] as const).some((k) => inp[k] && !prev[k])) this.stun -= 4;
         if (--this.stun <= 0) { this.setState('idle'); this.guarding = false; }
         break;
       case 'knockdown': case 'ko':
@@ -219,15 +233,16 @@ export class Fighter {
   frame(): string {
     const pick = (anim: string, arr: number[], p: number) => `${anim}_${arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * arr.length)))]}`;
     switch (this.state) {
-      case 'idle': case 'victory':
-        if (this.guarding && this.state === 'idle') return 'punch_0';
+      case 'victory': return `victory_${Math.floor(this.t / 7) % 8}`;
+      case 'idle':
+        if (this.guarding) return 'punch_0';
         return `idle_${Math.floor(this.t / 7) % 8}`;
       case 'walk': {
         const i = Math.floor(this.t / 5) % 8;
         return `walk_${this.vx * this.facing < 0 ? 7 - i : i}`;
       }
       case 'dash': { const i = Math.floor(this.t / 2) % 8; return `walk_${this.dashDir === this.facing ? i : 7 - i}`; }
-      case 'crouch': return this.guarding ? 'jump_1' : 'jump_0';
+      case 'crouch': return this.guarding ? 'cblock_0' : `crouch_${Math.floor(this.t / 9) % 4}`;
       case 'prejump': return 'jump_1';
       case 'jump': return this.vy > 3.5 ? 'jump_2' : this.vy > -3.5 ? 'jump_3' : 'jump_4';
       case 'land': return 'jump_5';
@@ -238,14 +253,14 @@ export class Fighter {
         if (this.t < m.startup + m.active) return pick(m.anim, m.timeline.a, (this.t - m.startup) / m.active);
         return pick(m.anim, m.timeline.r, (this.t - m.startup - m.active) / m.recovery);
       }
-      case 'blockstun': return this.blockLow ? 'jump_1' : 'punch_0';
+      case 'blockstun': return this.blockLow ? 'cblock_1' : 'punch_0';
       case 'hit': return pick('hit', [0, 1, 2, 4, 5], 1 - this.stun / this.stunTotal);
       case 'stunned': return `hit_${Math.floor(this.t / 10) % 2 ? 4 : 5}`;
       case 'knockdown': case 'ko':
         if (!this.landed) return this.vy > 0 ? 'ko_0' : 'ko_1';
         return this.t < 6 ? 'ko_2' : this.t < 14 ? 'ko_3' : 'ko_4';
       case 'down': return this.t < 6 ? 'ko_2' : this.t < 14 ? 'ko_3' : 'ko_4';
-      case 'getup': return this.t < 9 ? 'ko_3' : 'jump_0';
+      case 'getup': return this.t < 9 ? 'ko_3' : 'crouch_0';
     }
   }
 }

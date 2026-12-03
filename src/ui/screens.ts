@@ -6,6 +6,12 @@ export interface Settings {
   /** Luchador del J1 y del J2 (el J2 solo se usa en modo 2 jugadores). */
   char: FighterId; char2: FighterId;
   difficulty: Difficulty; twoPlayers: boolean;
+  /** Entrenamiento: se eligen dos luchadores como en 2 jugadores, pero el J2 es un saco de boxeo. */
+  training: boolean;
+  /** Supervivencia: rivales sin fin a un round, con la vida arrastrada de un combate a otro. */
+  survival: boolean;
+  /** Rounds que hay que ganar (1, 2 o 3) y segundos por round (0 = sin reloj). */
+  rounds: number; time: number;
   /** En 2 jugadores con ratón/táctil: a quién asigna el siguiente toque en un retrato. */
   pickTurn: 0 | 1;
   /** Jugadores que han elegido AL AZAR (J1, J2): les toca un luchador distinto en cada round. */
@@ -84,7 +90,8 @@ function bounce(k: number) {
   return 1 - Math.sin(b * Math.PI) * 0.12 * (1 - b);
 }
 
-export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks) {
+/** prompt: false cuando encima va el menú principal (en lugar de «PULSA ENTER»). */
+export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks, prompt = true) {
   r.time++;
   const t = r.time, f = introFrame(), prev = introLast;
   introLast = f;
@@ -174,7 +181,7 @@ export function drawTitle(r: Renderer, touch: boolean, hooks?: TitleHooks) {
   if (f >= INTRO.press) {
     if (crossed(INTRO.press)) { hooks?.play('start'); hooks?.music(); }
     c.globalAlpha = Math.min(1, (f - INTRO.press) / 15);
-    if (Math.floor(t / 30) % 2 === 0) r.text(touch ? 'TOCA PARA EMPEZAR' : 'PULSA ENTER PARA EMPEZAR', VW / 2, 322, 10, '#ffd800');
+    if (prompt && Math.floor(t / 30) % 2 === 0) r.text(touch ? 'TOCA PARA EMPEZAR' : 'PULSA ENTER PARA EMPEZAR', VW / 2, 322, 10, '#ffd800');
     c.globalAlpha = 1;
   }
 }
@@ -217,6 +224,8 @@ const cardX = (i: number) => GRID_X + (i % CARD_COLS) * (CARD + CARD_GAP);
 const cardY = (i: number) => GRID_Y + Math.floor(i / CARD_COLS) * (CARD + CARD_GAP);
 /** Opciones (modo, dificultad, escenario) en la columna derecha, bajo los botones del sistema. */
 const OPT_W = 108, OPT_X = VW - 6 - OPT_W, OPT_Y = 24;
+/** Nombre del modo de juego elegido en el menú principal. */
+export const modeName = (s: Settings) => (s.training ? 'ENTRENAMIENTO' : s.twoPlayers ? '2 JUGADORES' : s.survival ? 'SUPERVIVENCIA' : 'ARCADE');
 /** Posición animada de los cursores sobre el mapa (se deslizan de un barrio a otro). */
 const mapCursor: [number, number][] = [[0, 0], [0, 0]];
 let mapCursorInit = false;
@@ -228,14 +237,16 @@ export function selectButtons(s: Settings): Button[] {
     const [hx, hy] = mapPt(HOMES[id].x, HOMES[id].y);
     b.push({ x: hx - 12, y: hy - 12, w: 24, h: 24, label: '', action: 'char:' + id, kind: 'home' });
   });
-  let y = OPT_Y + 14;
-  const opt = (label: string, action: string, on: boolean) => { b.push({ x: OPT_X, y, w: OPT_W, h: 13, label, action, on, kind: 'opt' }); y += 15; };
-  opt('1P ARCADE', 'mode:cpu', !s.twoPlayers);
-  opt('2 JUGADORES', 'mode:2p', s.twoPlayers);
-  y += 13;
-  DIFFICULTY_NAMES.forEach((n, i) => opt(n, 'diff:' + i, s.difficulty === i && !s.twoPlayers));
-  y += 13;
-  STAGE_CHOICES.forEach((st) => opt(st === 'random' ? 'AL AZAR' : 'BARRIO RIVAL', 'stage:' + st, s.stage === st));
+  // el modo, la dificultad, los rounds y el tiempo se eligen antes (menú principal y OPCIONES); aquí, el escenario
+  let y = OPT_Y + 58;
+  // dos opciones en la misma fila (media anchura cada una)
+  const pair = (l1: string, a1: string, on1: boolean, l2: string, a2: string, on2: boolean) => {
+    const w = (OPT_W - 4) / 2;
+    b.push({ x: OPT_X, y, w, h: 13, label: l1, action: a1, on: on1, kind: 'opt' });
+    b.push({ x: OPT_X + w + 4, y, w, h: 13, label: l2, action: a2, on: on2, kind: 'opt' });
+    y += 15;
+  };
+  pair('BARRIO', 'stage:home', s.stage === 'home', 'AL AZAR', 'stage:random', s.stage === 'random');
   // a la derecha de las caras: la casilla AL AZAR a la altura de la primera fila y ¡A LUCHAR! en la segunda
   const sideX = GRID_X + GRID_W + 12;
   b.push({ x: sideX, y: GRID_Y, w: 106, h: CARD, label: '', action: 'char:random', kind: 'rand', on: s.rnd[0] || (s.twoPlayers && s.rnd[1]) });
@@ -365,20 +376,22 @@ export function drawSelect(r: Renderer, s: Settings, touch: boolean) {
   // opciones (mar de la esquina superior izquierda)
   // columna derecha: opciones
   r.text('MODO', OPT_X, OPT_Y + 7, 6, '#9ab0ff', 'left');
-  r.text('DIFICULTAD', OPT_X, OPT_Y + 51, 6, '#9ab0ff', 'left');
-  r.text('ESCENARIO', OPT_X, OPT_Y + 109, 6, '#9ab0ff', 'left');
+  r.text(modeName(s), OPT_X, OPT_Y + 20, 7, '#ffd800', 'left');
+  const detail = s.training ? 'SIN RELOJ NI K.O.' : `${s.twoPlayers ? '' : DIFFICULTY_NAMES[s.difficulty] + ' · '}${s.survival && !s.twoPlayers ? 1 : s.rounds * 2 - 1}R · ${s.time || '--'}s`;
+  r.text(detail, OPT_X, OPT_Y + 32, 5, '#fff', 'left');
+  r.text('ESCENARIO', OPT_X, OPT_Y + 51, 6, '#9ab0ff', 'left');
   const bs = selectButtons(s);
   for (const b of bs) if (b.kind === 'opt') drawButton(r, b, 6);
   // escenario del próximo combate cuando es el barrio del rival
   if (s.stage === 'home') {
     const rival = s.twoPlayers ? s.char2 : null;
     const st = rival ? (SECRET.has(rival) ? '???' : STAGES[HOME_STAGE[rival]].name) : 'EL DE CADA RIVAL';
-    r.text(st, OPT_X, OPT_Y + 158, st.length > 21 ? 4 : 5, '#ffd800', 'left');
+    r.text(st, OPT_X, OPT_Y + 82, st.length > 21 ? 4 : 5, '#ffd800', 'left');
   }
-  // (en 2 jugadores ahí va el nombre del 2P)
-  if (!touch && !s.twoPlayers) {
-    r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 172, 5, '#9ab0ff', 'left');
-    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + 182, 5, '#9ab0ff', 'left');
+  if (!touch) {
+    if (!s.twoPlayers) r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 98, 5, '#9ab0ff', 'left');
+    r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + (s.twoPlayers ? 98 : 108), 5, '#9ab0ff', 'left');
+    r.text('ESC: VOLVER AL MENU', OPT_X, OPT_Y + (s.twoPlayers ? 108 : 118), 5, '#9ab0ff', 'left');
   }
 
   // columna izquierda: estadísticas del J1, encima de su retrato grande
@@ -480,7 +493,7 @@ export function drawResult(r: Renderer, winnerId: FighterId, loserId: FighterId,
   c.fillStyle = '#000'; c.fillRect(VW / 2 - 75, 66, 150, 150);
   c.fillStyle = '#ffd800'; c.fillRect(VW / 2 - 73, 68, 146, 146);
   r.drawPortrait(winnerId, VW / 2 - 70, 71, 140);
-  r.drawSprite(winnerId, `idle_${Math.floor(r.time / 7) % 8}`, 130, 262, 1, 1.2);
+  r.drawSprite(winnerId, `victory_${Math.floor(r.time / 7) % 8}`, 130, 262, 1, 1.2);
   r.drawSprite(loserId, 'ko_4', 520, 262, -1, 1.2);
   r.text(`${d.name} GANA`, VW / 2, 236, 14, '#ffd800');
   r.text(score, VW / 2, 262, 12, '#fff');
@@ -583,7 +596,7 @@ export function drawChampion(r: Renderer, winnerId: FighterId, loserId: FighterI
   c.restore();
 
   // ganador y último rival a los lados (como en la pantalla de resultado)
-  r.drawSprite(winnerId, `idle_${Math.floor(t / 7) % 8}`, 110, 300 - Math.abs(Math.sin(t * 0.09)) * 10, 1, 1.25);
+  r.drawSprite(winnerId, `victory_${Math.floor(t / 7) % 8}`, 110, 300 - Math.abs(Math.sin(t * 0.09)) * 10, 1, 1.25);
   r.drawSprite(loserId, 'ko_4', 540, 300, -1, 1.2);
 
   // foto del ganador en el centro: entra con zoom y rebote
@@ -805,23 +818,98 @@ export function drawContinue(r: Renderer, winnerId: FighterId, loserId: FighterI
   }
 }
 
-export function drawPause(r: Renderer): Button[] {
+/** Lista de movimientos de un luchador para la pausa: [nombre, cómo se hace]. */
+export function moveList(id: FighterId, touch: boolean): [string, string][] {
+  const d = FIGHTERS[id];
+  return touch ? [
+    ['PUÑO FLOJO / FUERTE', 'P / PF'], ['PATADA FLOJA / FUERTE', 'K / KF'],
+    ['PUÑO AGACHADO', 'ABAJO + P'], ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + K'], ['AGARRE', 'PEGADO + PF'],
+    [d.specialName, 'SP'], ['SUPER', 'BARRA LLENA + SP'],
+    ['BLOQUEO', 'ATRAS O BLQ (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
+  ] : [
+    ['PUÑO FLOJO / FUERTE', 'F / T'], ['PATADA FLOJA / FUERTE', 'G / Y'],
+    ['PUÑO AGACHADO', 'ABAJO + F O T'], ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + G O Y'], ['AGARRE', 'PEGADO + T'],
+    [d.specialName, 'H  (O CUARTO DE LUNA + PUÑO)'], ['SUPER', 'BARRA LLENA + ESPECIAL'],
+    ['BLOQUEO', 'ATRAS O R (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
+  ];
+}
+
+/** Pausa: botones y, debajo, los movimientos del luchador del J1. train: opción del saco de boxeo. */
+/** Opciones de sonido que enseña la pausa. */
+export interface SoundOpts { musicOn: boolean; sfxOn: boolean }
+export function drawPause(r: Renderer, id?: FighterId, touch = false, train?: string, snd?: SoundOpts): Button[] {
   r.begin();
   const c = r.ctx;
-  c.fillStyle = 'rgba(0,0,20,0.65)'; c.fillRect(0, 0, VW, VH);
-  r.bigText('PAUSA', VW / 2, 120, 34);
-  const bs = pauseButtons();
-  for (const b of bs) drawButton(r, b, 10);
+  c.fillStyle = 'rgba(0,0,20,0.72)'; c.fillRect(0, 0, VW, VH);
+  r.bigText('PAUSA', VW / 2, 62, 30);
+  const bs = pauseButtons(train, snd);
+  for (const b of bs) drawButton(r, b, b.h < 24 ? 7 : 9);
+  if (id) {
+    const list = moveList(id, touch), y0 = 170;
+    r.text(`MOVIMIENTOS DE ${FIGHTERS[id].name}`, VW / 2, y0, 8, '#ffd800', 'center');
+    list.forEach(([n, how], i) => {
+      r.text(n, VW / 2 - 12, y0 + 18 + i * 17, 7, '#fff', 'right');
+      r.text(how, VW / 2 + 12, y0 + 18 + i * 17, 7, '#9fd8ff', 'left');
+    });
+  }
   return bs;
 }
-export function pauseButtons(): Button[] {
+export function pauseButtons(train?: string, snd?: SoundOpts): Button[] {
+  const sound: Button[] = snd ? [
+    { x: 200, y: 132, w: 116, h: 18, label: `MUSICA: ${snd.musicOn ? 'SI' : 'NO'}`, action: 'opt:music', on: snd.musicOn },
+    { x: 324, y: 132, w: 116, h: 18, label: `EFECTOS: ${snd.sfxOn ? 'SI' : 'NO'}`, action: 'opt:sfx', on: snd.sfxOn },
+  ] : [];
+  return [...sound, ...pauseMain(train)];
+}
+function pauseMain(train?: string): Button[] {
+  if (train) return [
+    { x: 60, y: 96, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
+    { x: 240, y: 96, w: 160, h: 30, label: `SACO: ${train}`, action: 'dummy' },
+    { x: 420, y: 96, w: 160, h: 30, label: 'SALIR', action: 'menu' },
+  ];
   return [
-    { x: 150, y: 180, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
-    { x: 330, y: 180, w: 160, h: 30, label: 'SALIR', action: 'menu' },
+    { x: 150, y: 96, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
+    { x: 330, y: 96, w: 160, h: 30, label: 'SALIR', action: 'menu' },
   ];
 }
 
 export function hitButton(buttons: Button[], x: number, y: number): string | null {
   for (const b of buttons) if (x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4) return b.action;
   return null;
+}
+
+// ---- FINALES DEL ARCADE: retrato y unas frases por luchador, tras la pantalla de campeón ----
+export const ENDING_FRAMES = 60 * 11;
+const ENDINGS: Record<string, string[]> = {
+  chapa: ['CHAPA VUELVE A LA CANDELARIA CON EL CINTURON.', 'ABRE UN GIMNASIO EN EL BALUARTE: KARATE', 'POR LA MAÑANA Y CAFE CON CHURROS DESPUES.'],
+  ares: ['ARES COGE SU MOCHILA Y MIRA EL HORIZONTE.', 'DICEN QUE SE LE VIO EN TARIFA, EN LISBOA', 'Y EN LA PLAYA DE SANTA MARIA. ¿VOLVERA?'],
+  alba: ['ALBA CUELGA LOS GUANTES EN LA CALETA.', 'CADA TARDE ENSEÑA A BOXEAR A LOS CHAVALES', 'ENTRE BARCA Y BARCA. EL MAR SIGUE MANDANDO.'],
+  martin: ['MARTIN SE QUITA EL SOMBRERO ANTE EL FALLA.', 'EL VETERANO HA DEMOSTRADO QUE LA EXPERIENCIA', 'PEGA MAS FUERTE QUE LA JUVENTUD.'],
+  selu: ['EL DUO SUBE AL ESCENARIO DEL FALLA.', 'LA COPLA DE LA PELEA SE CANTA EN TODO CADIZ', 'Y EL CALVO, POR UNA VEZ, SE RIE.'],
+  canijo: ['CANIJO VUELVE A SU BARCO ENTRE ERUCTOS.', 'NADIE SABE DE DONDE VINO, PERO CADIZ', 'YA NO OLVIDARA AL OGRO DE ALTA MAR.'],
+  bizcocho: ['BIZCOCHO CANTA EN LA PLAZA DE LA RINCONADA.', 'SU QUEJIO DE CAMPEON SE OYE HASTA EL PUERTO.', 'OLE Y OLE, QUE PA ESO ES EL CANTAOR.'],
+  heredero: ['EL HEREDERO DEL LEVANTE SE SUBE AL MURO.', 'SU COPLA AFILA YA ES LEYENDA EN LA ZONA FRANCA', 'Y EL LEVANTE SOPLA A SU FAVOR.'],
+  tiza: ['EL TIO DE LA TIZA SIGUE SIENDO EL MAESTRO.', 'NADIE LE QUITA LA PLAZA NI EL BOMBIN.', 'LA CHIRIGOTA VUELVE A SER SUYA.'],
+};
+export function drawEnding(r: Renderer, id: FighterId, t: number, touch: boolean) {
+  r.time++;
+  r.begin();
+  r.drawStage(40, 0.8);
+  const c = r.ctx, d = FIGHTERS[id], lines = ENDINGS[id] || [];
+  const k = Math.min(1, t / 30);
+  c.globalAlpha = k;
+  c.fillStyle = '#000'; c.fillRect(38, 60, 164, 164);
+  c.fillStyle = '#ffd800'; c.fillRect(40, 62, 160, 160);
+  r.drawPortrait(id, 43, 65, 154);
+  r.bigText(d.name, 120, 246, 16);
+  r.text(d.title, 120, 266, 7, '#9fd8ff', 'center');
+  c.globalAlpha = 1;
+  r.bigText('FIN', 420, 70, 26);
+  // las frases se van escribiendo
+  let left = Math.max(0, Math.floor((t - 30) / 2));
+  lines.forEach((ln, i) => {
+    const shown = ln.slice(0, Math.max(0, left)); left -= ln.length;
+    r.text(shown, 230, 130 + i * 26, 8, '#fff', 'left');
+  });
+  if (t > 200 && Math.floor(t / 25) % 2) r.text(touch ? 'TOCA PARA SEGUIR' : 'PULSA ENTER', VW / 2, 330, 7, '#ffd800', 'center');
 }
