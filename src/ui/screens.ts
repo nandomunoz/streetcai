@@ -6,6 +6,8 @@ export interface Settings {
   /** Luchador del J1 y del J2 (el J2 solo se usa en modo 2 jugadores). */
   char: FighterId; char2: FighterId;
   difficulty: Difficulty; twoPlayers: boolean;
+  /** Entrenamiento: se eligen dos luchadores como en 2 jugadores, pero el J2 es un saco de boxeo. */
+  training: boolean;
   /** En 2 jugadores con ratón/táctil: a quién asigna el siguiente toque en un retrato. */
   pickTurn: 0 | 1;
   /** Jugadores que han elegido AL AZAR (J1, J2): les toca un luchador distinto en cada round. */
@@ -231,7 +233,8 @@ export function selectButtons(s: Settings): Button[] {
   let y = OPT_Y + 14;
   const opt = (label: string, action: string, on: boolean) => { b.push({ x: OPT_X, y, w: OPT_W, h: 13, label, action, on, kind: 'opt' }); y += 15; };
   opt('1P ARCADE', 'mode:cpu', !s.twoPlayers);
-  opt('2 JUGADORES', 'mode:2p', s.twoPlayers);
+  opt('2 JUGADORES', 'mode:2p', s.twoPlayers && !s.training);
+  opt('ENTRENAR', 'mode:train', s.training);
   y += 13;
   DIFFICULTY_NAMES.forEach((n, i) => opt(n, 'diff:' + i, s.difficulty === i && !s.twoPlayers));
   y += 13;
@@ -805,19 +808,49 @@ export function drawContinue(r: Renderer, winnerId: FighterId, loserId: FighterI
   }
 }
 
-export function drawPause(r: Renderer): Button[] {
+/** Lista de movimientos de un luchador para la pausa: [nombre, cómo se hace]. */
+export function moveList(id: FighterId, touch: boolean): [string, string][] {
+  const d = FIGHTERS[id];
+  return touch ? [
+    ['PUÑO FLOJO / FUERTE', 'P / PF'], ['PATADA FLOJA / FUERTE', 'K / KF'],
+    ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + K'], ['AGARRE', 'PEGADO + PF'],
+    [d.specialName, 'SP'], ['SUPER', 'BARRA LLENA + SP'],
+    ['BLOQUEO', 'ATRAS O BLQ (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
+  ] : [
+    ['PUÑO FLOJO / FUERTE', 'F / T'], ['PATADA FLOJA / FUERTE', 'G / Y'],
+    ['BARRIDA (BAJA, DERRIBA)', 'ABAJO + G O Y'], ['AGARRE', 'PEGADO + T'],
+    [d.specialName, 'H  (O CUARTO DE LUNA + PUÑO)'], ['SUPER', 'BARRA LLENA + ESPECIAL'],
+    ['BLOQUEO', 'ATRAS O R (AGACHADO PARA BAJOS)'], ['DASH', 'DOBLE TOQUE ADELANTE O ATRAS'],
+  ];
+}
+
+/** Pausa: botones y, debajo, los movimientos del luchador del J1. train: opción del saco de boxeo. */
+export function drawPause(r: Renderer, id?: FighterId, touch = false, train?: string): Button[] {
   r.begin();
   const c = r.ctx;
-  c.fillStyle = 'rgba(0,0,20,0.65)'; c.fillRect(0, 0, VW, VH);
-  r.bigText('PAUSA', VW / 2, 120, 34);
-  const bs = pauseButtons();
-  for (const b of bs) drawButton(r, b, 10);
+  c.fillStyle = 'rgba(0,0,20,0.72)'; c.fillRect(0, 0, VW, VH);
+  r.bigText('PAUSA', VW / 2, 62, 30);
+  const bs = pauseButtons(train);
+  for (const b of bs) drawButton(r, b, 9);
+  if (id) {
+    const list = moveList(id, touch), y0 = 150;
+    r.text(`MOVIMIENTOS DE ${FIGHTERS[id].name}`, VW / 2, y0, 8, '#ffd800', 'center');
+    list.forEach(([n, how], i) => {
+      r.text(n, VW / 2 - 12, y0 + 22 + i * 18, 7, '#fff', 'right');
+      r.text(how, VW / 2 + 12, y0 + 22 + i * 18, 7, '#9fd8ff', 'left');
+    });
+  }
   return bs;
 }
-export function pauseButtons(): Button[] {
+export function pauseButtons(train?: string): Button[] {
+  if (train) return [
+    { x: 60, y: 96, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
+    { x: 240, y: 96, w: 160, h: 30, label: `SACO: ${train}`, action: 'dummy' },
+    { x: 420, y: 96, w: 160, h: 30, label: 'SALIR', action: 'menu' },
+  ];
   return [
-    { x: 150, y: 180, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
-    { x: 330, y: 180, w: 160, h: 30, label: 'SALIR', action: 'menu' },
+    { x: 150, y: 96, w: 160, h: 30, label: 'SEGUIR', action: 'resume', on: true },
+    { x: 330, y: 96, w: 160, h: 30, label: 'SALIR', action: 'menu' },
   ];
 }
 

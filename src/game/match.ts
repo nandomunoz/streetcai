@@ -35,6 +35,8 @@ export class Match {
   private firstHit = false;
   comboT: [number, number] = [0, 0];
   frame = 0;
+  /** Entrenamiento: sin reloj ni KO; la vida se recupera al acabar cada combo. */
+  training = false;
 
   /** Se llama al empezar cada round a partir del segundo (antes de colocar a los luchadores): permite
    *  cambiarles el luchador (def), como hace el modo AL AZAR. */
@@ -94,7 +96,10 @@ export class Match {
     this.updateProjectiles();
 
     if (fighting) {
-      if (++this.tick >= 60) { this.tick = 0; this.timer = Math.max(0, this.timer - 1); }
+      if (this.training) {
+        this.timer = 99;
+        for (const f of this.f) if (f.hp < f.def.maxHp && this.combo[1 - f.idx] === 0 && !f.isDown && f.state !== 'hit') f.hp = Math.min(f.def.maxHp, f.hp + 2);
+      } else if (++this.tick >= 60) { this.tick = 0; this.timer = Math.max(0, this.timer - 1); }
       const dead = this.f.map((x) => x.hp <= 0);
       if (dead[0] || dead[1]) this.endRound(dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0, 'K.O.');
       else if (this.timer === 0) {
@@ -204,7 +209,7 @@ export class Match {
       if (!this.firstHit) { this.firstHit = true; this.events.push({ type: 'first', x: def.x, y: 150, who: att.idx }); }
       if (m.unblockable) this.events.push({ type: 'throw', x: def.x, y: 80, who: att.idx });
       def.comboHits++;
-      def.hp = Math.max(0, def.hp - dmg);
+      def.hp = Math.max(this.training ? 1 : 0, def.hp - dmg);
       if (!m.noMeter) att.meter = Math.min(100, att.meter + dmg * 0.75);
       def.meter = Math.min(100, def.meter + dmg * 0.45);
       def.flash = 7; def.guarding = false; def.move = null;

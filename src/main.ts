@@ -51,7 +51,19 @@ async function boot() {
   const audio = new AudioManager();
   audio.loadVoices(voiceIds);
   const fighterVoices = (...ids: FighterId[]) => audio.loadVoices(ids.flatMap((a) => [`win_${a}`, `super_${a}`]));
-  const settings: Settings = { char: 'chapa', char2: 'ares', difficulty: 1, twoPlayers: false, pickTurn: 0, stage: 'home', rnd: [false, false] };
+  const settings: Settings = { char: 'chapa', char2: 'ares', difficulty: 1, twoPlayers: false, training: false, pickTurn: 0, stage: 'home', rnd: [false, false] };
+  // Entrenamiento: qué hace el saco de boxeo (el J2)
+  const DUMMY = ['QUIETO', 'AGACHADO', 'BLOQUEA', 'SALTA', 'CPU'] as const;
+  let dummy = 0, dummyAi: AI | null = null, lastMove = '';
+  const dummyInput = (m: Match): Input => {
+    const inp: Input = { left: false, right: false, up: false, down: false, lp: false, hp: false, lk: false, hk: false, block: false, special: false };
+    const me = m.f[1], opp = m.f[0];
+    if (DUMMY[dummy] === 'AGACHADO') inp.down = true;
+    else if (DUMMY[dummy] === 'BLOQUEA') { inp.block = true; inp.down = !!opp.move?.low; }
+    else if (DUMMY[dummy] === 'SALTA') inp.up = m.frame % 70 < 3;
+    else if (DUMMY[dummy] === 'CPU') return (dummyAi ??= new AI(1)).next(me, opp, m.projectiles);
+    return inp;
+  };
   let fightStage: StageId = 'plaza';
   const pickStage = () => {
     fightStage = settings.stage === 'random' ? STAGE_IDS[Math.floor(Math.random() * STAGE_IDS.length)]
@@ -80,6 +92,8 @@ async function boot() {
   let titleIdle = 0;
   const DEMO_AFTER = 60 * 20, DEMO_MAX = 60 * 45;
   let paused = false;
+  /** Solo pruebas (?untilProj): el combate se queda quieto sin el cartel de pausa. */
+  let fightFrozen = false;
   let endT = 0;
   // CONTINUE?: contT = frames de cuenta atrás; overT = frames de GAME OVER (-1 mientras cuenta)
   let contT = 0, overT = -1, quote = '';
@@ -116,6 +130,8 @@ async function boot() {
     const b = r1 ? roll(a) : rivalId();
     if (r0 && a === b) a = roll(b);
     match = new Match(FIGHTERS[a], FIGHTERS[b]);
+    match.training = settings.training;
+    if (settings.training) { r.debug = true; lastMove = ''; }
     if (r0 || r1) match.onRound = (m) => {
       if (r0) m.f[0].def = FIGHTERS[roll(m.f[1].def.id, m.f[0].def.id)];
       if (r1) m.f[1].def = FIGHTERS[roll(m.f[0].def.id, m.f[1].def.id)];
@@ -199,11 +215,11 @@ async function boot() {
     if (!a) return;
     audio.init();
     if (a.startsWith('char:')) { pick(a.slice(5) as FighterId | 'random'); audio.play('select'); }
-    else if (a.startsWith('diff:')) { settings.difficulty = Number(a.slice(5)) as Difficulty; settings.twoPlayers = false; audio.play('select'); }
+    else if (a.startsWith('diff:')) { settings.difficulty = Number(a.slice(5)) as Difficulty; settings.twoPlayers = false; settings.training = false; audio.play('select'); }
     else if (a.startsWith('stage:')) { settings.stage = a.slice(6) as Settings['stage']; audio.play('select'); }
-    else if (a === 'mode:cpu') { settings.twoPlayers = false; audio.play('select'); }
-    else if (a === 'mode:2p') {
-      settings.twoPlayers = true; audio.play('select');
+    else if (a === 'mode:cpu') { settings.twoPlayers = false; settings.training = false; audio.play('select'); }
+    else if (a === 'mode:2p' || a === 'mode:train') {
+      settings.twoPlayers = true; settings.training = a === 'mode:train'; audio.play('select');
       // no puede repetirse luchador: si coinciden, el J2 pasa al siguiente
       if (settings.char2 === settings.char) settings.char2 = ROSTER[(ROSTER.indexOf(settings.char) + 1) % ROSTER.length];
     }
@@ -212,6 +228,7 @@ async function boot() {
     else if (a === 'skip') { if (screen === 'versus' && vsT > 20 && fightReady()) startFight(); }
     else if (a === 'menu') { paused = false; audio.play('select'); setScreen('select'); }
     else if (a === 'resume') paused = false;
+    else if (a === 'dummy') { dummy = (dummy + 1) % DUMMY.length; audio.play('select'); }
     else if (a === 'pause') { if (screen === 'fight' && match && match.phase !== 'matchEnd') paused = !paused; }
     else if (a === 'title') { audio.play('start'); audio.voice('select'); setScreen('select'); }
     else if (a === 'continue:yes') { if (overT < 0 && contT > 20) goVersus(); }
@@ -229,7 +246,7 @@ async function boot() {
     else if (screen === 'select') act(hitButton(selectButtons(settings), x, y));
     else if (screen === 'result') { if (champT > 0) skipChampion(); else act(hitButton(resultButtons(), x, y)); }
     else if (screen === 'versus') act('skip');
-    else if (screen === 'fight' && paused) act(hitButton(pauseButtons(), x, y));
+    else if (screen === 'fight' && paused) act(hitButton(pauseButtons(settings.training ? DUMMY[dummy] : undefined), x, y));
     else if (screen === 'continue') act(overT >= 0 ? 'continue:no' : touch ? hitButton(continueButtons(), x, y) : 'continue:yes');
     else audio.init();
   });
@@ -267,6 +284,7 @@ async function boot() {
       if (k === 'Escape' || k === 'KeyP') act('pause');
       else if (paused && k === 'Enter') act('resume');
       else if (paused && k === 'KeyQ') act('menu');
+      else if (paused && k === 'KeyB' && settings.training) act('dummy');
     } else if (screen === 'continue') {
       if (k === 'Escape') act('continue:no');
       else if (k === 'Enter' || k === 'Space') act(overT >= 0 ? 'continue:no' : 'continue:yes');
@@ -414,10 +432,14 @@ async function boot() {
       }
       return;
     }
-    const p1 = demoAi ? demoAi.next(m.f[0], m.f[1], m.projectiles) : input.get(0, settings.twoPlayers);
-    const p2 = ai ? ai.next(m.f[1], m.f[0], m.projectiles) : input.get(1, true);
+    const p1 = demoAi ? demoAi.next(m.f[0], m.f[1], m.projectiles) : input.get(0, settings.twoPlayers && !settings.training);
+    const p2 = ai ? ai.next(m.f[1], m.f[0], m.projectiles) : settings.training ? dummyInput(m) : input.get(1, true);
     const wasIntro = m.phase === 'intro';
     m.step([p1, p2]);
+    if (settings.training) {
+      const mv = m.f[0].move;
+      if (mv && m.f[0].attacking) lastMove = `${mv.id.toUpperCase()}  ARRANQUE ${mv.startup}  ACTIVO ${mv.active}  RECUPERA ${mv.recovery}  DAÑO ${mv.damage}`;
+    }
     if (wasIntro && m.phase === 'fight') audio.play('start');
     if (!demoMode && m.phase === 'intro' && m.phaseT === 5) audio.voice(`round${Math.min(5, m.round)}`);
     if (!demoMode && m.phase === 'intro' && m.phaseT === 78) audio.voice('fight');
@@ -439,19 +461,25 @@ async function boot() {
     else if (screen === 'title') drawTitle(r, touch, titleHooks);
     else if (screen === 'select') drawSelect(r, settings, touch);
     else if (screen === 'fight' && match) {
-      const you = demoMode ? 'CPU' : settings.twoPlayers ? 'J1' : 'TU', other = settings.twoPlayers && !demoMode ? 'J2' : 'CPU';
+      const you = demoMode ? 'CPU' : settings.training ? 'TU' : settings.twoPlayers ? 'J1' : 'TU';
+      const other = settings.training ? 'SACO' : settings.twoPlayers && !demoMode ? 'J2' : 'CPU';
       r.drawFight(match, [you, other]);
+      if (settings.training && !paused) {
+        r.text(`ENTRENAMIENTO · SACO: ${DUMMY[dummy]} · ESC: OPCIONES`, VW / 2, VH - 22, 6, '#9fd8ff', 'center');
+        if (lastMove) r.text(lastMove, VW / 2, VH - 34, 6, '#fff', 'center');
+      }
       if (demoMode) drawDemoOverlay(r, touch);
-      else if (paused) drawPause(r);
+      else if (paused) drawPause(r, match.f[0].def.id, touch, settings.training ? DUMMY[dummy] : undefined);
     } else if (screen === 'continue' && match) {
       const w = match.matchWinner < 0 ? 1 : match.matchWinner;
       drawContinue(r, match.f[w].def.id, match.f[1 - w].def.id, quote, contT, overT, touch);
     } else if (screen === 'versus') {
-      const sub = settings.twoPlayers ? 'J1  VS  J2' : rivalId() === BOSS ? '¡JEFE FINAL!' : `RIVAL ${stage + 1} DE ${ladder.length}`;
+      const sub = settings.training ? 'ENTRENAMIENTO' : settings.twoPlayers ? 'J1  VS  J2' : rivalId() === BOSS ? '¡JEFE FINAL!' : `RIVAL ${stage + 1} DE ${ladder.length}`;
       const help = touch ? ['JOYSTICK MOVER - P/K FLOJOS - PF/KF FUERTES - SP ESPECIAL', 'ATRAS = BLOQUEAR - DOBLE TOQUE = DASH - BARRA LLENA + SP = SUPER']
         : settings.twoPlayers ? ['1P: WASD + F/G FLOJOS - T/Y FUERTES - R BLOQUEO - H ESPECIAL', '2P: FLECHAS + J/K FLOJOS - U/I FUERTES - O BLOQUEO - L ESPECIAL']
         : ['WASD/FLECHAS MOVER - F/G FLOJOS - T/Y FUERTES - R BLOQUEO - H ESPECIAL', 'ATRAS = BLOQUEAR - DOBLE TOQUE = DASH - BARRA LLENA + ESPECIAL = SUPER - ESC PAUSA'];
       // si aún falta algo por descargar, en lugar de la ayuda sale CARGANDO...
+      help.push(touch ? 'ABAJO + K = BARRIDA - PEGADO + PF = AGARRE - EN PAUSA, TUS MOVIMIENTOS' : 'ABAJO + PATADA = BARRIDA - PEGADO + PUÑO FUERTE = AGARRE - ESC: PAUSA Y MOVIMIENTOS');
       const waiting = vsT >= VERSUS_FRAMES && !fightReady();
       drawVersus(r, settings.rnd[0] ? 'random' : settings.char, settings.twoPlayers && settings.rnd[1] ? 'random' : rivalId(), vsT, sub, fightStage, waiting ? [] : help);
       if (waiting) r.text('CARGANDO...', VW / 2, 300, 8, Math.floor(r.time / 20) % 2 ? '#fff' : '#ffd800');
@@ -475,12 +503,18 @@ async function boot() {
     newLadder();
     const vs = params.get('vs') as FighterId;
     if (FIGHTER_IDS.includes(vs) && vs !== settings.char) ladder = [vs];
+    // &train=1: entrenamiento (con &dummy=N el saco hace QUIETO/AGACHADO/BLOQUEA/SALTA/CPU)
+    if (params.has('train')) { settings.training = settings.twoPlayers = true; settings.char2 = ladder[0]; dummy = Number(params.get('dummy') || 0) % DUMMY.length; }
     pickStage(); startFight(); demoAi = new AI(2);
     const ff = Number(params.get('ff') || 0);
     for (let i = 0; i < ff; i++) {
       stepFight(); if (i % 2 === 0) draw();
       if (params.has('untilSuper') && match!.superFreeze > 0 && match!.superFreeze < 30) { paused = true; break; }
+      // &untilProj=N: para con un proyectil en vuelo desde hace N frames (pruebas de los dibujos de cada técnica)
+      if (params.has('untilProj') && match!.projectiles.some((p) => p.alive && p.t === Number(params.get('untilProj')))) { fightFrozen = true; break; }
     }
+    if (params.has('pause')) { paused = true; demoAi = null; }
+    if (paused || fightFrozen) draw();
   } else if (params.get('screen') === 'continue') {
     // Pruebas: ?screen=continue&lose=<luchador>[&ct=N] abre la cuenta atrás (ct la congela en el frame N).
     const lp = params.get('lose') as FighterId;
@@ -535,7 +569,7 @@ async function boot() {
     while (acc >= STEP && n++ < 5) {
       acc -= STEP;
       if (touch) stepPad();
-      if (screen === 'fight' && !paused) { stepFight(); if (demoMode && match && match.frame > DEMO_MAX) endDemo(); }
+      if (screen === 'fight' && !paused && !fightFrozen) { stepFight(); if (demoMode && match && match.frame > DEMO_MAX) endDemo(); }
       else if (screen === 'title' && !titleIntroPlaying() && ++titleIdle > DEMO_AFTER) startDemo();
       else if (screen === 'continue' && !contFrozen) stepContinue();
       else if (screen === 'credits' && ++staffT >= STAFF_FRAMES) closeStaff();
