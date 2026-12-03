@@ -14,6 +14,13 @@ consistente (cambia la ropa, el tamaño o el número de frames de una lámina a 
 
 Esfuerzo orientativo: S = una tarde, M = un par de días, L = una semana.
 
+## Estado (2026-12-03)
+
+Hecho: 0.1-0.3, 1.1-1.7, 2.1-2.7, 3.1-3.4, 4.1-4.4, 5.1-5.4, 6.1-6.3, 7.1-7.3 (y 5.6 en parte: música y efectos
+en la pausa). Pendiente: 1.8 (parches de píxeles), 1.9 (retratos de las láminas v2), 3.5 (más vida en los
+escenarios: ya hay gaviotas y pétalos), 5.5 (supervivencia), resto de 5.6 (duración y número de rounds,
+vibración) y 7.4 (en línea).
+
 ## 0. Primero: decidir qué sprites se quedan
 
 | # | Mejora | Qué hay que hacer | Esfuerzo |

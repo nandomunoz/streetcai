@@ -117,6 +117,8 @@ Pensado para que arranque rápido en el móvil y pese poco (medido en el build d
 
 ## Mecánicas
 
+- **Novedades de la rama de mejoras:** barrida (abajo + patada: baja, derriba, solo se para agachado), puño agachado (abajo + puño), agarre (puño fuerte pegado al rival: no se bloquea), patada en salto que no se para agachado, contras (+25 % de daño al pillar el arranque de un ataque), rótulos de PRIMER GOLPE / ¡CONTRA! / ¡AGARRE! / ¡GUARDIA ROTA! y daño del combo, mareo que se acorta machacando botones, agotado al perder por tiempo, IA con estilo propio por luchador, técnica dibujada para cada uno (tiza, sombrero, ola, notas, nube...), súper con franja y retrato, música con el ritmo de cada escenario, gritos sintetizados, puntos y récords del arcade, final de cada luchador, modo ENTRENAR (saco quieto/agachado/bloquea/salta/CPU, datos de frames y cajas; en pausa, B cambia el saco), movimientos en la pausa y espejo en 2 jugadores con colores alternativos. Pruebas: `?demo=alba&vs=selu&train=1&dummy=4`, `&untilProj=14` (congela con una técnica en vuelo), `&pause=1`.
+
 - Frame data por movimiento (startup / active / recovery / hitstun / blockstun) en `src/game/data.ts`.
 - Hitboxes y hurtboxes separadas del sprite; los puños altos fallan contra un rival agachado.
 - Combos por cancelación: flojo → fuerte → especial, con escalado de daño.
