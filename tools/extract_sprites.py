@@ -2,7 +2,11 @@
 Uso: python tools/extract_sprites.py [contact_sheet_dir]
 Requiere: pillow, numpy, scipy.
 
-Dos tipos de lámina:
+Las láminas v2 (assets/fighter-<id>-v2.webp) se recortan solas: ver V2 y auto_rows más abajo.
+Las originales van con coordenadas a mano (FIGHTERS) y siguen sirviendo para los retratos, para Chapa
+y para las filas que V2 marca como 'legacy'.
+
+Modos de recorte del croma:
   - 'chroma': fondo verde croma (preferida, mejor recorte).
   - 'dark':   fondo azul oscuro (láminas originales).
   - 'pure':   croma verde puro (~0,250,0) con verde derramado sobre el personaje
@@ -14,7 +18,7 @@ Dos tipos de lámina:
 import json, sys
 from PIL import Image
 import numpy as np
-from scipy import ndimage as ndi
+from scipy import ndimage as ndi, signal
 
 SOURCES = {
     'ares_chroma': ('assets/fighter-ares-chroma.webp', 'chroma'),
@@ -27,6 +31,15 @@ SOURCES = {
     'bizcocho': ('assets/fighter-bizcocho.webp', 'strict'),
     'heredero': ('assets/fighter-heredero.webp', 'strict'),
     'tiza': ('assets/fighter-tiodelatiza.webp', 'pure'),  # traje negro sin verde: el despill no lo tiñe
+    # Láminas v2 (regeneradas): se recortan solas (ver auto_rows), sin coordenadas a mano.
+    'alba2': ('assets/fighter-alba-v2.webp', 'pure'),
+    'ares2': ('assets/fighter-ares-v2.webp', 'chromaf'),      # camiseta verde petróleo: nada de despill en el cuerpo
+    'bizcocho2': ('assets/fighter-bizcocho-v2.webp', 'magenta'),  # fondo magenta: el lazo verde no se toca
+    'canijo2': ('assets/fighter-canijo-v2.webp', 'strict'),
+    'heredero2': ('assets/fighter-heredero-v2.webp', 'strict'),
+    'martin2': ('assets/fighter-martin-v2.webp', 'pure'),
+    'selu2': ('assets/fighter-selu-v2.webp', 'pure'),
+    'tiza2': ('assets/fighter-tiza-v2.webp', 'pure'),
 }
 
 # fila: (fuente, y0, y1, x0, x1, nframes, escala)
@@ -187,6 +200,89 @@ FIGHTERS = {
     },
 }
 
+# ---------------------------------------------------------------------------------------------
+# Láminas v2: una por luchador, con la misma maquetación que las originales (rótulos y recuadros)
+# pero cada una con sus tamaños. En lugar de coordenadas a mano:
+#   - auto_rows() localiza los cuerpos, los agrupa por fila y recuadro y los devuelve en orden de
+#     lectura; 'panels' solo pone nombre a cada grupo.
+#   - la escala de cada fila se calcula sola para que el luchador mida en el juego lo mismo que
+#     medía (TARGET), así que da igual que la lámina dibuje cada fila a un tamaño distinto.
+# 'anims' reparte los frames de cada grupo en las posiciones fijas que usa el juego:
+#   idle 8, walk 8, punch 6, kick 6, jump 6, jumpkick 6, hit 6, ko 5 y, si la lámina las trae,
+#   crouch 4, cblock 2, block 1, hpunch 6, special 6, victory 8, intro 6.
+# Lo que una lámina no trae se rellena con alias a frames existentes (FALLBACK) para que el juego
+# pueda pedir siempre los mismos nombres; meta['real'] dice cuáles son dibujos propios.
+# ---------------------------------------------------------------------------------------------
+COUNTS = {'idle': 8, 'walk': 8, 'punch': 6, 'kick': 6, 'jump': 6, 'jumpkick': 6, 'hit': 6, 'ko': 5,
+          'crouch': 4, 'cblock': 2, 'block': 1, 'hpunch': 6, 'special': 6, 'victory': 8, 'intro': 6}
+FALLBACK = {
+    'crouch': ('jump', [0, 0, 0, 0]),
+    'cblock': ('jump', [1, 1]),
+    'block': ('punch', [0]),
+    'hpunch': ('punch', [0, 2, 3, 4, 2, 5]),   # mismo dibujo que tenía el puño fuerte
+    'special': ('punch', [0, 2, 1, 3, 4, 5]),  # mismo dibujo que tenía el especial
+    'victory': ('idle', [0, 1, 2, 3, 4, 5, 6, 7]),
+}
+BASE8 = ['idle', 'walk', 'punch', 'kick', 'jump', 'jumpkick', 'hit', 'ko']
+FULL13 = ['idle', 'walk', 'crouch', 'punch', 'hpunch', 'kick', 'jump', 'jumpkick', 'hit', 'ko', 'special', 'victory', 'intro']
+# Altura en el juego (px de atlas x escala) de cada fila antes del cambio de láminas.
+TARGET = {
+    'ares': {'idle': 130.0, 'walk': 137.0, 'punch': 135.1, 'kick': 138.5, 'jump': 98.7, 'jumpkick': 103.3, 'hit': 111.8},
+    'alba': {'idle': 130.2, 'walk': 133.9, 'punch': 120.6, 'kick': 125.8, 'jump': 87.4, 'jumpkick': 92.6, 'hit': 105.6},
+    'martin': {'idle': 124.2, 'walk': 124.3, 'punch': 119.9, 'kick': 122.0, 'jump': 77.8, 'jumpkick': 82.1, 'hit': 97.7},
+    'selu': {'idle': 127.0, 'walk': 127.0, 'punch': 119.3, 'kick': 118.3, 'jump': 93.1, 'jumpkick': 83.4, 'hit': 100.9},
+    'canijo': {'idle': 131.0, 'walk': 134.0, 'punch': 128.8, 'kick': 128.8, 'jump': 105.3, 'jumpkick': 104.2, 'hit': 120.4},
+    'bizcocho': {'idle': 127.0, 'walk': 136.0, 'punch': 125.4, 'kick': 123.2, 'jump': 91.5, 'jumpkick': 91.5, 'hit': 107.9},
+    'heredero': {'idle': 142.0, 'walk': 142.5, 'punch': 141.6, 'kick': 141.6, 'jump': 95.9, 'jumpkick': 101.8, 'hit': 125.2},
+    'tiza': {'idle': 155.2, 'walk': 162.1, 'punch': 135.0, 'kick': 135.0, 'jump': 109.5, 'jumpkick': 109.5, 'hit': 123.0},
+}
+# anims: nombre del juego -> (grupo de la lámina, índices de sus frames). Sin entrada: el grupo tal cual.
+V2 = {
+    # Alba trae filas nuevas (agacharse/bloqueo, golpe fuerte, MAREJADA, victoria y entrada). Su patada
+    # nueva sale agachada, así que la patada sigue saliendo de la lámina original ('legacy').
+    'alba': {'src': 'alba2', 'panels': FULL13, 'legacy': ['kick'], 'anims': {
+        'crouch': ('crouch', [0, 1, 2, 3]), 'cblock': ('crouch', [5, 6]),
+        'punch': ('punch', [0, 2, 1, 3, 1, 5]),            # guardia, golpe, medio, golpe, medio, guardia
+        'hpunch': ('hpunch', [0, 0, 1, 2, 3, 4]),
+        'jump': ('jump', [0, 0, 2, 3, 2, 5]),
+        'jumpkick': ('jumpkick', [0, 1, 2, 3, 3, 5]),
+        'ko': ('ko', [1, 2, 3, 4, 5]),                     # el primero es un golpe agachado, no una caída
+        'special': ('special', [0, 1, 2, 3, 3, 4]),
+        'victory': ('victory', [0, 1, 2, 3, 2, 3, 4, 4]),
+        'intro': ('intro', [0, 0, 0, 1, 2, 4]),
+    }},
+    # Ares: por fin todo de una sola lámina y con la misma ropa (antes mezclaba dos).
+    'ares': {'src': 'ares2', 'panels': BASE8, 'anims': {
+        'punch': ('punch', [0, 2, 1, 3, 5, 6]),
+        'kick': ('kick', [0, 0, 3, 3, 4, 5]),              # los frames 1 y 2 de la fila son puñetazos
+        'jump': ('jump', [0, 0, 1, 2, 3, 4]),
+        'jumpkick': ('jumpkick', [0, 1, 2, 3, 3, 5]),
+        'ko': ('ko', [1, 2, 3, 4, 5]),
+    }},
+    'bizcocho': {'src': 'bizcocho2', 'panels': BASE8, 'anims': {
+        'punch': ('punch', [0, 1, 2, 3, 3, 0]),            # la fila acaba con el brazo estirado: se vuelve a la guardia
+        'kick': ('kick', [0, 1, 2, 3, 4, 4]), 'jumpkick': ('jumpkick', [0, 1, 2, 3, 3, 4]),
+    }},
+    'canijo': {'src': 'canijo2', 'panels': BASE8, 'anims': {
+        'idle': ('idle', [0, 1, 2, 3, 3, 4, 5, 6]), 'walk': ('walk', [0, 1, 2, 3, 4, 5, 6, 6]),
+        'punch': ('punch', [0, 1, 2, 3, 3, 4]), 'jumpkick': ('jumpkick', [0, 1, 2, 3, 3, 4]),
+    }},
+    'heredero': {'src': 'heredero2', 'panels': BASE8, 'anims': {
+        'walk': ('walk', [0, 1, 2, 3, 4, 5, 6, 6]), 'punch': ('punch', [0, 1, 2, 3, 3, 4]),
+    }},
+    'martin': {'src': 'martin2', 'panels': BASE8},
+    # Selu: la lámina nueva trae menos frames en las filas de siempre (y en HIT y SPECIAL sale un solo
+    # personaje con otra ropa), así que esas siguen saliendo de la original. De la nueva solo se usan
+    # agacharse/bloqueo, golpe fuerte, victoria y entrada.
+    'selu': {'src': 'selu2', 'panels': FULL13, 'legacy': BASE8, 'skip': ['special'], 'anims': {
+        'crouch': ('crouch', [0, 1, 2, 3]), 'cblock': ('crouch', [4, 5]),
+        'hpunch': ('hpunch', [0, 0, 1, 2, 3, 0]),
+        'victory': ('victory', [0, 2, 2, 2, 0, 2, 2, 3]),  # el frame 1 de la fila pierde al calvo
+        'intro': ('intro', [0, 0, 1, 2, 3, 3]),
+    }},
+    'tiza': {'src': 'tiza2', 'panels': BASE8},
+}
+
 _cache = {}
 def load(src):
     if src not in _cache:
@@ -196,6 +292,9 @@ def load(src):
 
 def green(reg, mode='chroma'):
     r, g, b = reg[..., 0], reg[..., 1], reg[..., 2]
+    if mode == 'magenta':
+        m = np.minimum(r, b)
+        return (m > 150) & (m > 2 * g + 20)
     if mode == 'pure':
         # verde puro y también la sombra verde oscura que la lámina pinta bajo los pies
         return (g > 60) & (g > 1.6 * np.maximum(r, b) + 30)
@@ -225,10 +324,12 @@ def edge_despill(sub, mask):
     hot = edge & (g > 1.45 * np.maximum(r, b) + 25)
     sub[hot, 1] = (np.maximum(r, b)[hot] * 1.15 + 12).astype(sub.dtype)
 
-def cut_frames(reg, mode, n, tag):
+def cut_frames(reg, mode, n, tag, trim_top=False):
     """Devuelve lista de (rgba, ancla_x) ordenada de izquierda a derecha."""
     r, g, b = reg[..., 0], reg[..., 1], reg[..., 2]
-    if mode in ('chroma', 'pure', 'strict'):
+    if mode == 'chromaf':
+        fg = ~green(reg, 'chroma')
+    elif mode in ('chroma', 'pure', 'strict', 'magenta'):
         fg = ~green(reg, mode)
     else:
         fg = (reg.max(axis=2) > 44) | (b > 37)
@@ -242,7 +343,7 @@ def cut_frames(reg, mode, n, tag):
     out = []
     for bi in bodies:
         m = (lab == bi + 1) & fg
-        if mode in ('pure', 'strict'):
+        if mode in ('pure', 'strict', 'magenta', 'chromaf'):
             # quedarse con el cuerpo: fuera letras de los rótulos y chispas sueltas
             l2, k2 = ndi.label(m, structure=np.ones((3, 3)))
             if k2 > 1:
@@ -267,6 +368,13 @@ def cut_frames(reg, mode, n, tag):
                 m = np.isin(l2, [i + 1 for i in range(k2) if a2[i] >= 12])
             outline = np.zeros_like(m)
             full = m
+        if trim_top:
+            # restos de rótulo pegados al pelo: filas de arriba donde solo hay trazos finos (< 5 px seguidos)
+            rows_y = np.where(full.any(1))[0]
+            for yy in rows_y[:14]:
+                run = ndi.binary_opening(full[yy], structure=np.ones(5))
+                if run.any(): break
+                full[yy] = False; m[yy] = False
         ys, xs = np.where(full)
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         sub = reg[y0:y1, x0:x1].copy()
@@ -275,7 +383,14 @@ def cut_frames(reg, mode, n, tag):
             despill(sub, mm)
         elif mode == 'strict':
             edge_despill(sub, mm)
-        elif mode == 'chroma':
+        elif mode == 'magenta':
+            # halo magenta del borde: se baja el rojo y el azul sobrantes hasta el nivel del verde
+            edge = mm & ~ndi.binary_erosion(mm, iterations=3)
+            lim = (sub[..., 1] * 1.15 + 12).astype(sub.dtype)
+            hot = edge & (np.minimum(sub[..., 0], sub[..., 2]) > 1.45 * sub[..., 1] + 25)
+            for ch in (0, 2):
+                sub[hot, ch] = np.minimum(sub[..., ch], lim)[hot]
+        elif mode in ('chroma', 'chromaf'):
             edge = mm & ~ndi.binary_erosion(mm, iterations=2)
             spill = edge & (sub[..., 1] > np.maximum(sub[..., 0], sub[..., 2]))
             sub[spill, 1] = np.maximum(sub[..., 0], sub[..., 2])[spill]
@@ -290,28 +405,231 @@ def cut_frames(reg, mode, n, tag):
         out.append((rgba, float(np.median(np.where(mm)[1]))))
     return out
 
+def _gray(rgba):
+    a = rgba[..., 3:4] / 255.0
+    return (rgba[..., :3] * a + 128 * (1 - a)).mean(2)
+
+def head_scale(frame, tpl, guess):
+    """Escala a la que la cabeza de 'frame' mide lo mismo que la plantilla 'tpl' (la cabeza del reposo, ya a
+    su tamaño de juego). Prueba escalas alrededor de 'guess' y se queda con la que mejor casa (correlación
+    normalizada). Devuelve (parecido 0-1, escala)."""
+    t = tpl - tpl.mean(); ones = np.ones_like(t); tt = (t * t).sum()
+    best = (-1.0, guess)
+    for s in np.arange(guess * 0.72, guess * 1.3, 0.02):
+        F = Image.fromarray(frame, 'RGBA')
+        F = F.resize((max(1, round(F.width * s)), max(1, round(F.height * s))), Image.LANCZOS)
+        g = _gray(np.array(F).astype(float))
+        g = g[:max(t.shape[0] + 2, int(g.shape[0] * 0.5))]
+        if g.shape[0] < t.shape[0] or g.shape[1] < t.shape[1]: continue
+        num = signal.correlate2d(g - g.mean(), t, mode='valid')
+        s1 = signal.correlate2d(g, ones, mode='valid'); s2 = signal.correlate2d(g * g, ones, mode='valid')
+        den = np.sqrt(np.maximum(s2 - s1 * s1 / t.size, 1e-6) * tt)
+        v = float((num / den).max())
+        if v > best[0]: best = (v, float(s))
+    return best
+
+def head_template(rgba, scale):
+    T = Image.fromarray(rgba, 'RGBA')
+    T = T.resize((round(T.width * scale), round(T.height * scale)), Image.LANCZOS)
+    T = np.array(T).astype(float)[:int(T.height * 0.24)]
+    xs = np.where(T[..., 3] > 0)[1]
+    return _gray(T[:, xs.min():xs.max() + 1])
+
+# Frames (ya en las posiciones del juego) donde el personaje está en guardia y se le ve bien la cabeza.
+HEAD_REFS = {'punch': [0, 5], 'kick': [0, 5], 'jump': [0, 5], 'jumpkick': [0, 5], 'hit': [3, 4, 5], 'crouch': [0, 1, 2, 3],
+             'hpunch': [0, 5], 'special': [0, 5], 'victory': [0, 7], 'intro': [4, 5]}
+
+_auto = {}
+def auto_rows(src):
+    """Grupos de frames de una lámina v2 en orden de lectura: [(y0, y1, x0, x1, n), ...].
+    Además borra de la imagen cargada las líneas de los recuadros para que no se cuelen en el recorte."""
+    if src in _auto:
+        return _auto[src]
+    im, mode = load(src)
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    K = np.median(np.concatenate([im[2], im[-3], im[:, 2], im[:, -3]]), 0)
+    key = (np.minimum(r, b) - g) if mode == 'magenta' else (g - np.maximum(r, b))
+    notK = np.abs(im - K).sum(2) > 90
+    # líneas de los recuadros: tramos largos y finos (lo grueso son cuerpos)
+    thick = ndi.binary_dilation(ndi.binary_opening(notK, structure=np.ones((9, 9))), iterations=6)
+    vl = ndi.binary_opening(notK, structure=np.ones((50, 1))) & ~thick
+    hl = ndi.binary_opening(notK, structure=np.ones((1, 90))) & ~thick
+    lines = ndi.binary_dilation(vl | hl, iterations=2)
+    fg = (key < 40) & notK & ~lines
+    lab, n = ndi.label(ndi.binary_dilation(fg, iterations=2))
+    area = ndi.sum(fg, lab, range(1, n + 1))
+    bodies = []
+    for j, sl in enumerate(ndi.find_objects(lab)):
+        y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
+        if area[j] > 700 and y1 - y0 > 25:
+            bodies.append((y0, y1, x0, x1))
+    bodies.sort()
+    # filas: cuerpos que se solapan en vertical
+    bands = []
+    for bd in bodies:
+        for B in bands:
+            ov = min(B['y1'], bd[1]) - max(B['y0'], bd[0])
+            if ov > 0.3 * min(B['y1'] - B['y0'], bd[1] - bd[0]):
+                B['b'].append(bd); B['y0'] = min(B['y0'], bd[0]); B['y1'] = max(B['y1'], bd[1]); break
+        else:
+            bands.append({'y0': bd[0], 'y1': bd[1], 'b': [bd]})
+    groups = []
+    for B in bands:
+        # una línea vertical entre dos cuerpos separa dos recuadros de la misma fila
+        bs = sorted(B['b'], key=lambda t: t[2]); cur = [bs[0]]
+        for p, q in zip(bs, bs[1:]):
+            gap = vl[B['y0']:B['y1'], p[3]:q[2]].sum(0) if q[2] > p[3] else np.zeros(1)
+            if gap.max() >= 0.5 * (B['y1'] - B['y0']): groups.append(cur); cur = [q]
+            else: cur.append(q)
+        groups.append(cur)
+    hmed = np.median([b[1] - b[0] for b in bodies])
+    out = []
+    for gr in groups:
+        # dos filas pegadas (idle y walk) caen en la misma banda: se separan por la altura de los pies
+        gr = sorted(gr, key=lambda t: t[1]); parts = [[gr[0]]]
+        for p, q in zip(gr, gr[1:]):
+            if q[1] - p[1] > 0.5 * hmed: parts.append([])
+            parts[-1].append(q)
+        for part in parts:
+            # fuera la ficha (retrato y figura grande), la paleta y la referencia de escala
+            if len(part) < 4 or max(t[1] - t[0] for t in part) > 1.6 * hmed: continue
+            out.append((min(t[0] for t in part), max(t[1] for t in part), min(t[2] for t in part), max(t[3] for t in part), len(part)))
+    # orden de lectura: por la línea de pies (con margen) y luego de izquierda a derecha
+    out.sort(key=lambda t: t[1]); rowi = 0; keyed = []
+    for i, t in enumerate(out):
+        if i and t[1] - out[i - 1][1] > 40: rowi += 1
+        keyed.append((rowi, t[2], t))
+    out = [t for _, _, t in sorted(keyed)]
+    im[lines] = K.astype(im.dtype)
+    # Rótulos pegados a las cabezas (HIT, KO...): trozos pequeños que quedan enteros por encima del cuerpo
+    # que tienen debajo. Las chispas de impacto no se tocan: están a la altura del cuerpo.
+    core, nc = ndi.label(fg)
+    carea = ndi.sum(fg, core, range(1, nc + 1)); cobj = ndi.find_objects(core)
+    text = np.zeros_like(fg)
+    for (y0, y1, x0, x1) in bodies:
+        # trozos de este cuerpo; el mayor es el cuerpo en sí (con verde propio, como la falda de Canijo,
+        # el cuerpo puede salir partido, pero sus trozos quedan por debajo de la cabeza, no por encima)
+        ids = [j for j in np.unique(core[y0:y1, x0:x1]) - 1 if j >= 0]
+        if not ids: continue
+        main = cobj[max(ids, key=lambda j: carea[j])]
+        for j in ids:
+            sl = cobj[j]
+            if carea[j] <= 400 and sl[0].stop - sl[0].start <= 24 and sl[0].stop <= main[0].start + 4:
+                text[sl] |= core[sl] == j + 1
+    im[ndi.binary_dilation(text, iterations=3)] = K.astype(im.dtype)
+    _auto[src] = out
+    return out
+
+def v2_rows(name, cfg, v2, raw_dir=None):
+    """Frames de un luchador con lámina v2: {anim: [(rgba, ax, escala), ...]} y la lista de anims propias."""
+    src = v2['src']
+    groups = auto_rows(src)
+    im, mode = load(src)
+    names = v2['panels']
+    if len(groups) != len(names):
+        print(f'WARN {name}: {len(groups)} grupos y se esperaban {len(names)}: {groups}')
+    raw = {}
+    H, W = im.shape[:2]
+    for gname, (y0, y1, x0, x1, n) in zip(names, groups):
+        if gname:
+            raw[gname] = cut_frames(im[max(0, y0 - 6):min(H, y1 + 6), max(0, x0 - 6):min(W, x1 + 6)], mode, n, f'{name}/{gname}', trim_top=True)
+    if raw_dir:
+        cs = Image.new('RGB', (1300, len(raw) * 170), (150, 40, 150))
+        for ri, (gname, fr) in enumerate(raw.items()):
+            for ci, (rgba, ax) in enumerate(fr):
+                spr = Image.fromarray(rgba, 'RGBA')
+                cs.paste(spr, (10 + ci * 155, ri * 170 + 165 - spr.size[1]), spr)
+        cs.save(f'{raw_dir}/raw_{name}.png')
+    legacy = set(v2.get('legacy', []))
+    rows, real = {}, []
+    T = TARGET[name]
+    for anim, count in COUNTS.items():
+        if anim in legacy or anim in v2.get('skip', []):
+            continue
+        spec = v2.get('anims', {}).get(anim)
+        if spec is None and anim in raw:
+            spec = (anim, list(range(len(raw[anim]))))
+        if spec is None:
+            continue
+        gname, idx = spec
+        fr = [raw[gname][i] for i in idx]
+        if len(fr) != count:
+            print(f'WARN {name}/{anim}: {len(fr)} frames y el juego usa {count}')
+        rows[anim] = fr
+        if anim not in BASE8: real.append(anim)
+    hs = lambda a: [f[0].shape[0] for f in rows[a]]
+    scale = {}
+    for anim in rows:
+        h = hs(anim)
+        if anim in ('idle', 'walk', 'hit'): scale[anim] = T[anim] / np.median(h)
+        elif anim in ('punch', 'kick', 'jump', 'jumpkick'): scale[anim] = T[anim] / h[0]
+        elif anim in ('hpunch', 'special', 'block'): scale[anim] = T['punch'] / h[0]
+        elif anim in ('victory', 'intro'): scale[anim] = T['punch'] / min(h)
+        elif anim == 'crouch': scale[anim] = T['jump'] / np.median(h)
+    # La altura sirve para el reposo y el paso (que fijan el tamaño del luchador), pero en el resto engaña:
+    # una guardia más baja o más abierta saldría agrandada. Ahí manda la cabeza: cada fila se escala para
+    # que la cabeza mida lo mismo que en el reposo. Si en una fila no se reconoce bien (parecido < 0.6),
+    # hereda la mediana de las filas de acción en las que sí.
+    leg = {a: legacy_row(name, cfg, a) for a in legacy}
+    idle = (leg['idle'][0][0], leg['idle'][0][2]) if 'idle' in leg else (rows['idle'][0][0], scale['idle'])
+    tpl = head_template(*idle)
+    sure = {}
+    for anim, refs in HEAD_REFS.items():
+        if anim not in rows: continue
+        got = [head_scale(rows[anim][i][0], tpl, scale[anim]) for i in refs]
+        ok = [s for v, s in got if v >= 0.6]
+        if ok: sure[anim] = float(np.median(ok))
+    base = [sure[a] for a in ('punch', 'kick', 'jump', 'jumpkick', 'hit') if a in sure]
+    for anim in HEAD_REFS:
+        if anim in rows:
+            scale[anim] = sure.get(anim, float(np.median(base)) if base else scale[anim])
+    if 'cblock' in rows: scale['cblock'] = scale['crouch']
+    if 'ko' in rows: scale['ko'] = scale['hit']
+    out = {a: [(rgba, ax, round(float(scale[a]), 3)) for rgba, ax in fr] for a, fr in rows.items()}
+    out.update(leg)
+    print(name, 'por cabeza:', sorted(sure))
+    print(name, 'escalas', {a: round(float(s), 2) for a, s in scale.items()})
+    return out, real
+
+def legacy_row(name, cfg, anim):
+    src, y0, y1, x0, x1, n, scale = cfg['rows'][anim]
+    im, mode = load(src)
+    cut = cut_frames(im[y0:y1, x0:x1], mode, n, f'{name}/{anim}')
+    order = cfg.get('order', {}).get(anim, range(len(cut)))
+    return [(cut[i][0], cut[i][1], scale) for i in order]
+
 def extract(name, cfg, contact_dir=None):
-    frames_out = []
     meta = {'frames': {}, 'anims': {}}
-    for anim, (src, y0, y1, x0, x1, n, scale) in cfg['rows'].items():
-        im, mode = load(src)
+    if name in V2:
+        rows, real = v2_rows(name, cfg, V2[name], contact_dir)
+    else:
+        rows, real = {anim: legacy_row(name, cfg, anim) for anim in cfg['rows']}, []
+    rows = {a: rows[a] for a in COUNTS if a in rows}
+    # cada dibujo se guarda una vez; los frames repetidos apuntan al mismo recorte
+    uniq, frame_ref = [], {}
+    for anim, fr in rows.items():
         names = []
-        cut = cut_frames(im[y0:y1, x0:x1], mode, n, f'{name}/{anim}')
-        order = cfg.get('order', {}).get(anim, range(len(cut)))
-        for fi, src in enumerate(order):
-            rgba, ax = cut[src]
-            frames_out.append((f'{anim}_{fi}', rgba, ax, scale))
+        for fi, (rgba, ax, scale) in enumerate(fr):
+            k = next((i for i, u in enumerate(uniq) if u[0] is rgba), None)
+            if k is None: uniq.append((rgba, ax, scale)); k = len(uniq) - 1
+            frame_ref[f'{anim}_{fi}'] = k
             names.append(f'{anim}_{fi}')
         meta['anims'][anim] = names
-    W = 1024; x = y = rowh = 0; pos = {}
-    for fname, rgba, ax, scale in frames_out:
+    for anim, (base, idx) in FALLBACK.items():
+        if anim not in rows:
+            for fi, bi in enumerate(idx): frame_ref[f'{anim}_{fi}'] = frame_ref[f'{base}_{bi}']
+            meta['anims'][anim] = [f'{anim}_{fi}' for fi in range(len(idx))]
+    meta['real'] = real
+    W = 1024; x = y = rowh = 0; pos = []
+    for rgba, ax, scale in uniq:
         h, w = rgba.shape[:2]
         if x + w + 2 > W: x = 0; y += rowh + 2; rowh = 0
-        pos[fname] = (x, y); x += w + 2; rowh = max(rowh, h)
+        pos.append((x, y)); x += w + 2; rowh = max(rowh, h)
     atlas = Image.new('RGBA', (W, y + rowh), (0, 0, 0, 0))
-    for fname, rgba, ax, scale in frames_out:
-        px, py = pos[fname]; h, w = rgba.shape[:2]
+    for (rgba, ax, scale), (px, py) in zip(uniq, pos):
         atlas.paste(Image.fromarray(rgba, 'RGBA'), (px, py))
+    for fname, k in frame_ref.items():
+        rgba, ax, scale = uniq[k]; px, py = pos[k]; h, w = rgba.shape[:2]
         meta['frames'][fname] = {'x': px, 'y': py, 'w': w, 'h': h, 'ax': round(ax, 1), 's': scale}
     out = f'public/assets/fighters/{name}'
     # PNG de paleta (256 colores, sin tramado): el pixel art pierde poco y el archivo pesa ~4 veces menos.
@@ -331,9 +649,10 @@ def extract(name, cfg, contact_dir=None):
     rgb = reg.astype(np.uint8); rgb[alpha == 0] = 0
     Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').save(f'{out}/portrait.webp', quality=90, alpha_quality=100, method=6)
     if contact_dir:
-        cs = Image.new('RGB', (1300, 8 * 190), (150, 40, 150))
-        for ri, (anim, names) in enumerate(meta['anims'].items()):
-            for ci, fname in enumerate(names):
+        shown = [a for a in COUNTS if a in rows]
+        cs = Image.new('RGB', (1300, len(shown) * 190), (150, 40, 150))
+        for ri, anim in enumerate(shown):
+            for ci, fname in enumerate(meta['anims'][anim]):
                 f = meta['frames'][fname]
                 spr = atlas.crop((f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h']))
                 s = f['s']
@@ -341,7 +660,7 @@ def extract(name, cfg, contact_dir=None):
                 cx = 90 + ci * 155; gy = ri * 190 + 180
                 cs.paste(spr, (round(cx - f['ax'] * s), gy - spr.size[1]), spr)
         cs.save(f'{contact_dir}/contact_{name}.png')
-    print(name, 'atlas', atlas.size, len(frames_out), 'frames')
+    print(name, 'atlas', atlas.size, len(uniq), 'dibujos', len(frame_ref), 'frames', 'propias:', real)
 
 if __name__ == '__main__':
     cd = sys.argv[1] if len(sys.argv) > 1 else None

@@ -15,7 +15,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 
 export interface MoveData {
   id: MoveId;
-  anim: 'punch' | 'kick' | 'jumpkick';
+  anim: 'punch' | 'hpunch' | 'kick' | 'jumpkick' | 'special';
   startup: number;
   active: number;
   recovery: number;
@@ -45,8 +45,8 @@ const BASE_MOVES: Record<MoveId, MoveData> = {
     hitbox: { x: 8, y: 66, w: 74, h: 44 }, level: 2, kick: true, timeline: { s: [0, 1], a: [2], r: [4, 5] },
   },
   hp: {
-    id: 'hp', anim: 'punch', startup: 8, active: 4, recovery: 15, damage: 10, hitstun: 21, blockstun: 13, push: 5.5,
-    hitbox: { x: 8, y: 88, w: 68, h: 32 }, level: 3, heavy: true, lunge: 2.4, timeline: { s: [0, 0, 2], a: [3], r: [4, 4, 2, 5] },
+    id: 'hp', anim: 'hpunch', startup: 8, active: 4, recovery: 15, damage: 10, hitstun: 21, blockstun: 13, push: 5.5,
+    hitbox: { x: 8, y: 88, w: 68, h: 32 }, level: 3, heavy: true, lunge: 2.4, timeline: { s: [0, 0, 1], a: [2], r: [3, 3, 4, 5] },
   },
   hk: {
     id: 'hk', anim: 'kick', startup: 10, active: 5, recovery: 18, damage: 12, hitstun: 22, blockstun: 15, push: 6,
@@ -58,9 +58,9 @@ const BASE_MOVES: Record<MoveId, MoveData> = {
     hitbox: { x: -6, y: -8, w: 70, h: 52 }, level: 9, heavy: true, kick: true, timeline: { s: [2], a: [3], r: [4] },
   },
   special: {
-    id: 'special', anim: 'punch', startup: 13, active: 2, recovery: 24, damage: 12, hitstun: 20, blockstun: 13, push: 5,
+    id: 'special', anim: 'special', startup: 13, active: 2, recovery: 24, damage: 12, hitstun: 20, blockstun: 13, push: 5,
     hitbox: { x: 0, y: 0, w: 0, h: 0 }, level: 5, heavy: true, projectile: true,
-    timeline: { s: [0, 0, 2, 2], a: [1], r: [3, 4, 4, 2, 5] },
+    timeline: { s: [0, 0, 1, 1], a: [2], r: [3, 4, 4, 1, 5] },
   },
 };
 

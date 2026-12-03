@@ -480,7 +480,7 @@ export function drawResult(r: Renderer, winnerId: FighterId, loserId: FighterId,
   c.fillStyle = '#000'; c.fillRect(VW / 2 - 75, 66, 150, 150);
   c.fillStyle = '#ffd800'; c.fillRect(VW / 2 - 73, 68, 146, 146);
   r.drawPortrait(winnerId, VW / 2 - 70, 71, 140);
-  r.drawSprite(winnerId, `idle_${Math.floor(r.time / 7) % 8}`, 130, 262, 1, 1.2);
+  r.drawSprite(winnerId, `victory_${Math.floor(r.time / 7) % 8}`, 130, 262, 1, 1.2);
   r.drawSprite(loserId, 'ko_4', 520, 262, -1, 1.2);
   r.text(`${d.name} GANA`, VW / 2, 236, 14, '#ffd800');
   r.text(score, VW / 2, 262, 12, '#fff');
@@ -583,7 +583,7 @@ export function drawChampion(r: Renderer, winnerId: FighterId, loserId: FighterI
   c.restore();
 
   // ganador y último rival a los lados (como en la pantalla de resultado)
-  r.drawSprite(winnerId, `idle_${Math.floor(t / 7) % 8}`, 110, 300 - Math.abs(Math.sin(t * 0.09)) * 10, 1, 1.25);
+  r.drawSprite(winnerId, `victory_${Math.floor(t / 7) % 8}`, 110, 300 - Math.abs(Math.sin(t * 0.09)) * 10, 1, 1.25);
   r.drawSprite(loserId, 'ko_4', 540, 300, -1, 1.2);
 
   // foto del ganador en el centro: entra con zoom y rebote

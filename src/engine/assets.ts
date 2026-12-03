@@ -2,7 +2,8 @@
 // plano por orden de uso (mapa y retratos, luchadores, escenarios, caras de derrota) o bajo demanda con ensure*.
 import { FIGHTER_IDS, STAGE_IDS, StageId } from '../game/data';
 export interface AtlasFrame { x: number; y: number; w: number; h: number; ax: number; s: number }
-export interface Atlas { img: HTMLImageElement; frames: Record<string, AtlasFrame>; anims: Record<string, string[]> }
+/** real: animaciones nuevas que la lámina trae dibujadas (el resto son alias de frames que ya había). */
+export interface Atlas { img: HTMLImageElement; frames: Record<string, AtlasFrame>; anims: Record<string, string[]>; real: string[] }
 
 const base = import.meta.env.BASE_URL;
 
@@ -50,7 +51,7 @@ export class Assets {
     return this.job('f:' + id, async () => {
       const dir = `${base}assets/fighters/${id}/`;
       const [img, meta] = await Promise.all([loadImage(dir + 'atlas.png'), fetch(dir + 'atlas.json').then((r) => r.json())]);
-      this.atlas[id] = { img, frames: meta.frames, anims: meta.anims };
+      this.atlas[id] = { img, frames: meta.frames, anims: meta.anims, real: meta.real || [] };
     });
   }
 

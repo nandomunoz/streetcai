@@ -219,15 +219,16 @@ export class Fighter {
   frame(): string {
     const pick = (anim: string, arr: number[], p: number) => `${anim}_${arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * arr.length)))]}`;
     switch (this.state) {
-      case 'idle': case 'victory':
-        if (this.guarding && this.state === 'idle') return 'punch_0';
+      case 'victory': return `victory_${Math.floor(this.t / 7) % 8}`;
+      case 'idle':
+        if (this.guarding) return 'punch_0';
         return `idle_${Math.floor(this.t / 7) % 8}`;
       case 'walk': {
         const i = Math.floor(this.t / 5) % 8;
         return `walk_${this.vx * this.facing < 0 ? 7 - i : i}`;
       }
       case 'dash': { const i = Math.floor(this.t / 2) % 8; return `walk_${this.dashDir === this.facing ? i : 7 - i}`; }
-      case 'crouch': return this.guarding ? 'jump_1' : 'jump_0';
+      case 'crouch': return this.guarding ? 'cblock_0' : `crouch_${Math.floor(this.t / 9) % 4}`;
       case 'prejump': return 'jump_1';
       case 'jump': return this.vy > 3.5 ? 'jump_2' : this.vy > -3.5 ? 'jump_3' : 'jump_4';
       case 'land': return 'jump_5';
@@ -238,14 +239,14 @@ export class Fighter {
         if (this.t < m.startup + m.active) return pick(m.anim, m.timeline.a, (this.t - m.startup) / m.active);
         return pick(m.anim, m.timeline.r, (this.t - m.startup - m.active) / m.recovery);
       }
-      case 'blockstun': return this.blockLow ? 'jump_1' : 'punch_0';
+      case 'blockstun': return this.blockLow ? 'cblock_1' : 'punch_0';
       case 'hit': return pick('hit', [0, 1, 2, 4, 5], 1 - this.stun / this.stunTotal);
       case 'stunned': return `hit_${Math.floor(this.t / 10) % 2 ? 4 : 5}`;
       case 'knockdown': case 'ko':
         if (!this.landed) return this.vy > 0 ? 'ko_0' : 'ko_1';
         return this.t < 6 ? 'ko_2' : this.t < 14 ? 'ko_3' : 'ko_4';
       case 'down': return this.t < 6 ? 'ko_2' : this.t < 14 ? 'ko_3' : 'ko_4';
-      case 'getup': return this.t < 9 ? 'ko_3' : 'jump_0';
+      case 'getup': return this.t < 9 ? 'ko_3' : 'crouch_0';
     }
   }
 }

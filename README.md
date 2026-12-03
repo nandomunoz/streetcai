@@ -123,7 +123,7 @@ Pensado para que arranque rápido en el móvil y pese poco (medido en el build d
 ```
 assets/                   originales que usan los scripts (láminas, fondos, mapa, derrotados; WebP sin pérdida) y plan técnico
 documentacion/            carpeta de trabajo local, fuera del repo (fotos y referencias)
-tools/extract_sprites.py  recorta las láminas -> atlas transparente + JSON por luchador, y los fondos
+tools/extract_sprites.py  recorta las láminas -> atlas transparente + JSON por luchador, y los fondos (requiere pillow, numpy y scipy)
 tools/extract_defeated.py retratos de derrota (pantalla de CONTINUE)
 tools/generate_voices.py  voces del locutor con Piper TTS (requiere piper-tts y ffmpeg)
 tools/extract_map.py      mapa de Cádiz de la selección (borra el cursor pintado; requiere opencv-python-headless)
@@ -135,25 +135,31 @@ src/ui/                   pantallas de menú y controles táctiles
 tests/                    simulación IA vs IA
 ```
 
-Añadir un luchador: lámina nueva en `assets/` (WebP sin pérdida) + entrada en `tools/extract_sprites.py` y `tools/extract_defeated.py` + entrada en `FIGHTER_IDS`/`FIGHTERS` (`src/game/data.ts`). La selección, el título y el arcade se adaptan solos.
+Añadir un luchador: lámina nueva en `assets/` (WebP sin pérdida) + entrada en `tools/extract_sprites.py` (en `SOURCES`, en `FIGHTERS` para el retrato y en `V2` con el nombre de cada fila en orden de lectura; las filas se localizan solas) y `tools/extract_defeated.py` + entrada en `FIGHTER_IDS`/`FIGHTERS` (`src/game/data.ts`). La selección, el título y el arcade se adaptan solos.
 
 Añadir un escenario: imagen en `assets/` (WebP sin pérdida) + entrada en `STAGES` de `tools/extract_sprites.py` (con su recorte: los pies quedan ~60 px de imagen sobre el borde inferior) + entrada en `STAGE_IDS`/`STAGES` (`src/game/data.ts`) y, si es el barrio de alguien, en `HOME_STAGE`.
 
 ## Decisiones respecto al plan técnico
 
 - **Canvas 2D propio en lugar de Phaser**: menos peso en móvil, simulación determinista a 60 Hz testeable en Node y cero dependencias de runtime. La arquitectura (escenas, luchador, combate, sistemas, UI) sigue la del plan.
-- **Sprites recortados de las láminas**: el plan pedía no usar las láminas como spritesheet, pero son el único arte disponible. Se recortan frame a frame con transparencia real, ancla en los pies y escala normalizada. Chapa sale entero de la lámina con croma verde (`fighter-chapa-chroma.png`). De la lámina croma de Ares solo se usan idle, walk y el retrato: en el resto de filas el personaje lleva otra ropa, así que esas siguen saliendo de la lámina original. Las láminas de Alba y Martín usan croma verde puro: se recortan con un modo más estricto que además quita la sombra pintada bajo los pies, los rótulos pegados y cualquier verde derramado sobre el personaje. Martín sale de `fighter-martin-optimo.png` (lámina regenerada con colores coherentes); en ella la fila de caminar está dibujada más grande que la de reposo y su escala lo compensa. Canijo (ogro verde) y Bizcocho (lazo verde en la solapa) usan el modo `strict`: solo se quita el verde croma saturado del fondo y el halo del borde. En los retratos de derrota, los huecos encerrados en la silueta se rellenan si su verde es más apagado que el del croma (el lazo) y se dejan transparentes si es croma (el fondo entre mechones de pelo).
+- **Láminas v2 con recorte automático**: Alba, Ares, Bizcocho, Canijo, Heredero, Martín, Selu y el Tío de la Tiza salen de láminas regeneradas (`assets/fighter-<id>-v2.webp`). `tools/extract_sprites.py` ya no necesita coordenadas para ellas: localiza los cuerpos, los agrupa por fila y recuadro, borra las líneas y los rótulos pegados a las cabezas, y calcula la escala de cada fila para que la cabeza mida lo mismo que en reposo (el reposo y el paso conservan la altura que tenía el luchador). Así da igual que la lámina dibuje cada fila a un tamaño. `V2` solo dice cómo se llama cada fila y qué frame va en cada posición del juego. Bizcocho usa fondo magenta (su lazo verde ya no se confunde con el croma). Ares sale por fin de una sola lámina, con la misma ropa en todas las filas. De la lámina nueva de Alba no se usa la patada (sale agachada), y de la de Selu solo las filas nuevas: las de siempre traen menos frames que la original. Chapa sigue con su lámina original, que tiene más frames que la regenerada. Los retratos siguen saliendo de las láminas originales.
+- **Sprites recortados de las láminas**: el plan pedía no usar las láminas como spritesheet, pero son el único arte disponible. Se recortan frame a frame con transparencia real, ancla en los pies y escala normalizada. Lo que sigue describe las láminas originales, que aún se usan para los retratos, para Chapa y para las filas indicadas arriba. Chapa sale entero de la lámina con croma verde (`fighter-chapa-chroma.png`). De la lámina croma de Ares solo se usan idle, walk y el retrato: en el resto de filas el personaje lleva otra ropa, así que esas siguen saliendo de la lámina original. Las láminas de Alba y Martín usan croma verde puro: se recortan con un modo más estricto que además quita la sombra pintada bajo los pies, los rótulos pegados y cualquier verde derramado sobre el personaje. Martín sale de `fighter-martin-optimo.png` (lámina regenerada con colores coherentes); en ella la fila de caminar está dibujada más grande que la de reposo y su escala lo compensa. Canijo (ogro verde) y Bizcocho (lazo verde en la solapa) usan el modo `strict`: solo se quita el verde croma saturado del fondo y el halo del borde. En los retratos de derrota, los huecos encerrados en la silueta se rellenan si su verde es más apagado que el del croma (el lazo) y se dejan transparentes si es croma (el fondo entre mechones de pelo).
 
 ## Recursos gráficos pendientes
 
-Las láminas no traen estas animaciones, así que se reutilizan frames existentes:
+El juego pide siempre los mismos nombres de animación; si la lámina de un luchador no trae una, el atlas la rellena con un alias a frames que ya tiene (`FALLBACK` en `tools/extract_sprites.py`) y `real` en su `atlas.json` dice cuáles son dibujos propios.
 
-| Animación | Sustituto actual |
-|---|---|
-| Agacharse | primer frame del salto |
-| Bloqueo | pose de guardia del puñetazo |
-| Puño / patada fuerte | mismos frames que los flojos con otro ritmo |
-| Victoria | idle con saltitos |
-| Ataques agachado | no existen |
+| Animación | Con dibujo propio | Sustituto en el resto |
+|---|---|---|
+| Agacharse (`crouch`) y bloqueo agachado (`cblock`) | Alba, Selu | frames del salto |
+| Puño fuerte (`hpunch`) | Alba, Selu | frames del puño flojo con otro ritmo |
+| Técnica especial (`special`) | Alba (MAREJADA) | frames del puño |
+| Victoria (`victory`) | Alba, Selu | reposo con saltitos |
+| Entrada antes del ROUND 1 (`intro`) | Alba, Selu | no hay: reposo |
+| Bloqueo de pie | ninguno | pose de guardia del puñetazo |
+| Patada fuerte | ninguno | mismos frames que la floja con otro ritmo |
+| Ataques agachado | ninguno | no existen |
+
+En la lámina nueva de Selu, la fila de la técnica (y la de recibir golpe) dibuja a un solo personaje con otra ropa, así que su técnica sigue usando el puño. En el Heredero, las filas de salto y derribo siguen saliendo con el pantalón oscuro.
 
 Los frames de "hit" llevan la chispa de impacto dibujada en la propia lámina.

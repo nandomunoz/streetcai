@@ -179,8 +179,13 @@ export class Renderer {
         c.globalAlpha = 1;
       }
     }
-    const hop = f.state === 'victory' && f.t < 150 ? Math.abs(Math.sin(f.t * 0.13)) * 9 : 0;
-    this.drawSprite(f.def.id, f.frame(), sx + jitter, sy - hop, f.facing, SPRITE_SCALE, f.flash / 7);
+    const real = this.assets.atlas[f.def.id]?.real || [];
+    // sin pose de victoria propia, el ganador da saltitos con el reposo
+    const hop = f.state === 'victory' && f.t < 150 && !real.includes('victory') ? Math.abs(Math.sin(f.t * 0.13)) * 9 : 0;
+    // entrada: solo en el primer round, mientras sale el rótulo de ROUND 1, y solo si la lámina la trae
+    const intro = m.phase === 'intro' && m.round === 1 && m.phaseT < 72 && f.state === 'idle' && real.includes('intro');
+    const frame = intro ? `intro_${Math.min(5, Math.floor(m.phaseT / 12))}` : f.frame();
+    this.drawSprite(f.def.id, frame, sx + jitter, sy - hop, f.facing, SPRITE_SCALE, f.flash / 7);
     if (this.debug) {
       const box = (r: { l: number; r: number; b: number; t: number } | null, col: string) => {
         if (!r) return;
