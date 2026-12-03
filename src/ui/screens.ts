@@ -867,3 +867,39 @@ export function hitButton(buttons: Button[], x: number, y: number): string | nul
   for (const b of buttons) if (x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4) return b.action;
   return null;
 }
+
+// ---- FINALES DEL ARCADE: retrato y unas frases por luchador, tras la pantalla de campeón ----
+export const ENDING_FRAMES = 60 * 11;
+const ENDINGS: Record<string, string[]> = {
+  chapa: ['CHAPA VUELVE A LA CANDELARIA CON EL CINTURON.', 'ABRE UN GIMNASIO EN EL BALUARTE: KARATE', 'POR LA MAÑANA Y CAFE CON CHURROS DESPUES.'],
+  ares: ['ARES COGE SU MOCHILA Y MIRA EL HORIZONTE.', 'DICEN QUE SE LE VIO EN TARIFA, EN LISBOA', 'Y EN LA PLAYA DE SANTA MARIA. ¿VOLVERA?'],
+  alba: ['ALBA CUELGA LOS GUANTES EN LA CALETA.', 'CADA TARDE ENSEÑA A BOXEAR A LOS CHAVALES', 'ENTRE BARCA Y BARCA. EL MAR SIGUE MANDANDO.'],
+  martin: ['MARTIN SE QUITA EL SOMBRERO ANTE EL FALLA.', 'EL VETERANO HA DEMOSTRADO QUE LA EXPERIENCIA', 'PEGA MAS FUERTE QUE LA JUVENTUD.'],
+  selu: ['EL DUO SUBE AL ESCENARIO DEL FALLA.', 'LA COPLA DE LA PELEA SE CANTA EN TODO CADIZ', 'Y EL CALVO, POR UNA VEZ, SE RIE.'],
+  canijo: ['CANIJO VUELVE A SU BARCO ENTRE ERUCTOS.', 'NADIE SABE DE DONDE VINO, PERO CADIZ', 'YA NO OLVIDARA AL OGRO DE ALTA MAR.'],
+  bizcocho: ['BIZCOCHO CANTA EN LA PLAZA DE LA RINCONADA.', 'SU QUEJIO DE CAMPEON SE OYE HASTA EL PUERTO.', 'OLE Y OLE, QUE PA ESO ES EL CANTAOR.'],
+  heredero: ['EL HEREDERO DEL LEVANTE SE SUBE AL MURO.', 'SU COPLA AFILA YA ES LEYENDA EN LA ZONA FRANCA', 'Y EL LEVANTE SOPLA A SU FAVOR.'],
+  tiza: ['EL TIO DE LA TIZA SIGUE SIENDO EL MAESTRO.', 'NADIE LE QUITA LA PLAZA NI EL BOMBIN.', 'LA CHIRIGOTA VUELVE A SER SUYA.'],
+};
+export function drawEnding(r: Renderer, id: FighterId, t: number, touch: boolean) {
+  r.time++;
+  r.begin();
+  r.drawStage(40, 0.8);
+  const c = r.ctx, d = FIGHTERS[id], lines = ENDINGS[id] || [];
+  const k = Math.min(1, t / 30);
+  c.globalAlpha = k;
+  c.fillStyle = '#000'; c.fillRect(38, 60, 164, 164);
+  c.fillStyle = '#ffd800'; c.fillRect(40, 62, 160, 160);
+  r.drawPortrait(id, 43, 65, 154);
+  r.bigText(d.name, 120, 246, 16);
+  r.text(d.title, 120, 266, 7, '#9fd8ff', 'center');
+  c.globalAlpha = 1;
+  r.bigText('FIN', 420, 70, 26);
+  // las frases se van escribiendo
+  let left = Math.max(0, Math.floor((t - 30) / 2));
+  lines.forEach((ln, i) => {
+    const shown = ln.slice(0, Math.max(0, left)); left -= ln.length;
+    r.text(shown, 230, 130 + i * 26, 8, '#fff', 'left');
+  });
+  if (t > 200 && Math.floor(t / 25) % 2) r.text(touch ? 'TOCA PARA SEGUIR' : 'PULSA ENTER', VW / 2, 330, 7, '#ffd800', 'center');
+}

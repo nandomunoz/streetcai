@@ -9,9 +9,10 @@ import { BOSS, DIFFICULTY_NAMES, Difficulty, FIGHTERS, ROSTER, SECRET, FIGHTER_I
 import { Match } from './game/match';
 import { Input } from './game/fighter';
 import { Renderer } from './render/renderer';
-import { CHAMPION_FRAMES, CONTINUE_FROM, CONTINUE_SECOND, drawChampion, STAGE_CHOICES, Settings, VERSUS_FRAMES, continueButtons, drawContinue, randomQuote, drawDemoOverlay, drawPause, drawResult, drawSelect, drawTitle, drawVersus, freezeTitleIntro, skipTitleIntro, titleIntroPlaying, hitButton, pauseButtons, resultButtons, selectButtons, shownName } from './ui/screens';
+import { ENDING_FRAMES, drawEnding, CHAMPION_FRAMES, CONTINUE_FROM, CONTINUE_SECOND, drawChampion, STAGE_CHOICES, Settings, VERSUS_FRAMES, continueButtons, drawContinue, randomQuote, drawDemoOverlay, drawPause, drawResult, drawSelect, drawTitle, drawVersus, freezeTitleIntro, skipTitleIntro, titleIntroPlaying, hitButton, pauseButtons, resultButtons, selectButtons, shownName } from './ui/screens';
 import { isTouchDevice, setupTouch } from './ui/touch';
 import { STAFF_FRAMES, drawStaffRoll } from './ui/staffroll';
+import { bestScore, matchPoints, saveRecord } from './ui/records';
 
 type Screen = 'credits' | 'title' | 'select' | 'versus' | 'fight' | 'result' | 'continue';
 
@@ -80,7 +81,7 @@ async function boot() {
     ladder = FIGHTER_IDS.filter((id) => id !== BOSS && (settings.rnd[0] || id !== settings.char));
     for (let i = ladder.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ladder[i], ladder[j]] = [ladder[j], ladder[i]]; }
     if (settings.rnd[0] || settings.char !== BOSS) ladder.push(BOSS);
-    stage = 0;
+    stage = 0; arcadeScore = 0; perfects = 0;
   };
   const rivalId = (): FighterId => (settings.twoPlayers ? settings.char2 : ladder[stage]);
   let screen: Screen = 'title';
@@ -155,7 +156,15 @@ async function boot() {
   /** Al ser campeón: unos segundos de celebración y después los créditos. */
   let champT = 0, champFrozen = false;
   /** Fin de la pantalla de campeón (por tiempo o al pulsar): créditos y después la portada. */
-  const skipChampion = () => { if (champT < 40) return; champT = 0; ladder = []; openStaff('title'); };
+  // primero la celebración, luego el final del luchador y después los créditos
+  const skipChampion = () => {
+    if (champT < 40) return;
+    if (champT <= CHAMPION_FRAMES) { champT = CHAMPION_FRAMES + 1; return; }
+    if (champT < CHAMPION_FRAMES + 40) return;
+    champT = 0; ladder = []; openStaff('title');
+  };
+  // puntos del arcade y récord
+  let arcadeScore = 0, recordPos = -1, perfects = 0;
   const openStaff = (back?: Screen) => {
     if (screen === 'credits' || screen === 'fight') return;
     if (demoMode) endDemo();
@@ -415,6 +424,7 @@ async function boot() {
   function gameOver() {
     overT = 0;
     audio.play('gameover');
+    if (!settings.twoPlayers) saveRecord(settings.char, arcadeScore);
     audio.voice('gameover');
   }
   const stepContinue = () => {
@@ -428,12 +438,19 @@ async function boot() {
   const stepFight = () => {
     const m = match!;
     if (m.phase === 'matchEnd') {
-      if (++endT === 1) audio.play('win');
+      if (++endT === 1) {
+        audio.play('win');
+        if (!settings.twoPlayers && !demoMode && m.matchWinner === 0) arcadeScore += matchPoints(m.timer, m.f[0].hp, m.f[0].def.maxHp, perfects);
+        perfects = 0;
+      }
       if (demoMode) { if (endT > 120) endDemo(); return; }
       if (endT > 50) {
         // Si pierde un humano (contra la CPU, o cualquiera en 2 jugadores): ¿CONTINUE?
         if (settings.twoPlayers || m.matchWinner === 1) startContinue();
-        else { setScreen('result'); if (stage >= ladder.length - 1) { audio.voice('champion'); champT = 1; } }
+        else {
+          setScreen('result');
+          if (stage >= ladder.length - 1) { audio.voice('champion'); champT = 1; recordPos = saveRecord(settings.char, arcadeScore); }
+        }
       }
       return;
     }
@@ -448,6 +465,7 @@ async function boot() {
     if (wasIntro && m.phase === 'fight') audio.play('start');
     if (!demoMode && m.phase === 'intro' && m.phaseT === 5) audio.voice(`round${Math.min(5, m.round)}`);
     if (!demoMode && m.phase === 'intro' && m.phaseT === 78) audio.voice('fight');
+    if (m.phase === 'ko' && m.phaseT === 80 && m.roundWinner === 0 && m.perfect) perfects++;
     if (m.phase === 'ko' && m.phaseT === 82) audio.voice(m.roundWinner < 0 ? 'draw' : m.perfect ? 'perfect' : `win_${m.f[m.roundWinner].def.id}`);
     for (const e of m.events) {
       if (e.type === 'ko') audio.voice(m.message === 'K.O.' ? 'ko' : 'time');
@@ -492,10 +510,16 @@ async function boot() {
       if (waiting) r.text('CARGANDO...', VW / 2, 300, 8, Math.floor(r.time / 20) % 2 ? '#fff' : '#ffd800');
     } else if (screen === 'result' && match) {
       const w = match.matchWinner, win = match.f[w].def.id, lose = match.f[1 - w].def.id;
-      if (champT > 0) { if (drawChampion(r, win, lose, ladder.length, champT) > 0) audio.play('land'); }
+      if (champT > CHAMPION_FRAMES) drawEnding(r, win, champT - CHAMPION_FRAMES, touch);
+      else if (champT > 0) {
+        if (drawChampion(r, win, lose, ladder.length, champT) > 0) audio.play('land');
+        const best = bestScore();
+        r.text(`PUNTOS ${arcadeScore}   ·   RECORD ${Math.max(best, arcadeScore)}`, VW / 2, 342, 8, '#fff', 'center');
+        if (recordPos === 0 && Math.floor(r.time / 15) % 2) r.text('¡NUEVO RECORD!', VW / 2, 326, 9, '#ffd800', 'center');
+      }
       else {
         const head = settings.twoPlayers ? `GANA J${w + 1}` : '¡HAS GANADO!';
-        drawResult(r, win, lose, head, `${match.f[0].wins} - ${match.f[1].wins}   ·   RIVAL ${stage + 1} DE ${ladder.length}`);
+        drawResult(r, win, lose, head, settings.twoPlayers ? `${match.f[0].wins} - ${match.f[1].wins}` : `${match.f[0].wins} - ${match.f[1].wins}  ·  RIVAL ${stage + 1} DE ${ladder.length}  ·  ${arcadeScore} PTS`);
       }
     }
   };
@@ -550,7 +574,7 @@ async function boot() {
     if (params.has('final')) {
       champT = Number(params.get('ch') || 1); champFrozen = params.has('ch');
       // al congelar, simula los frames previos para que haya fuegos y confeti en pantalla
-      if (champFrozen) for (let i = 1; i < champT; i++) drawChampion(r, match.f[0].def.id, match.f[1].def.id, ladder.length, i);
+      if (champFrozen) { for (let i = 1; i < Math.min(champT, CHAMPION_FRAMES); i++) drawChampion(r, match.f[0].def.id, match.f[1].def.id, ladder.length, i); draw(); }
     }
   } else if (params.get('screen') === 'credits') {
     setScreen('title'); openStaff(); if (params.has('st')) staffT = Number(params.get('st'));
@@ -580,7 +604,7 @@ async function boot() {
       else if (screen === 'title' && !titleIntroPlaying() && ++titleIdle > DEMO_AFTER) startDemo();
       else if (screen === 'continue' && !contFrozen) stepContinue();
       else if (screen === 'credits' && ++staffT >= STAFF_FRAMES) closeStaff();
-      if (champT > 0 && screen === 'result' && !champFrozen && ++champT > CHAMPION_FRAMES) skipChampion();
+      if (champT > 0 && screen === 'result' && !champFrozen && ++champT > CHAMPION_FRAMES + ENDING_FRAMES) skipChampion();
       else if (champT > 0 && screen !== 'result') champT = 0;
       else if (screen === 'versus' && !vsFrozen) {
         if (vsT < VERSUS_FRAMES) vsT++;
