@@ -201,3 +201,7 @@ El juego pide siempre los mismos nombres de animación; si la lámina de un luch
 En la lámina nueva de Selu, la fila de la técnica (y la de recibir golpe) dibuja a un solo personaje con otra ropa, así que su técnica sigue usando el puño. En el Heredero, las filas de salto y derribo siguen saliendo con el pantalón oscuro.
 
 Los frames de "hit" llevan la chispa de impacto dibujada en la propia lámina.
+
+## Licencia
+
+© 2026 Nando Muñoz. Todos los derechos reservados: el código y los recursos del juego no son de código abierto y no se pueden copiar, modificar ni usar con fines comerciales sin permiso por escrito. El material de terceros (la voz del corpus Sharvard, CC BY 3.0, y la tipografía Press Start 2P, SIL OFL 1.1) conserva su licencia. Detalles en [LICENSE](LICENSE).

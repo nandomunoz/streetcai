@@ -1,0 +1,16 @@
+Copyright (c) 2026 Nando Muñoz. Todos los derechos reservados.
+
+Este repositorio es público para que se pueda ver y jugar, pero no es software
+libre ni de código abierto. No se concede ningún permiso para copiar,
+modificar, distribuir, publicar ni usar con fines comerciales el código, los
+gráficos, los personajes, los sonidos ni el resto de recursos del juego sin
+autorización previa y por escrito del titular.
+
+El material de terceros conserva su propia licencia y su aviso, y no queda
+cubierto por este texto:
+
+- Voz del locutor: Piper TTS, voz es_ES Sharvard, del corpus Sharvard
+  (Aubanel, García Lecumberri, Cooke, Cutugno, Borsky y Wolters), CC BY 3.0:
+  https://datashare.ed.ac.uk/handle/10283/574
+- Tipografía Press Start 2P, de codeman38: SIL Open Font License 1.1.
+- Las dependencias de package.json, cada una con su licencia.
