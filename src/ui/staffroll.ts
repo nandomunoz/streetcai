@@ -53,6 +53,7 @@ const LINES: Line[] = [
   { kind: 'gap' }, { kind: 'gap' },
   { kind: 'head', text: 'GRACIAS POR JUGAR' },
   { kind: 'small', text: 'CADIZ · 2026 · SOYNANDO.COM' },
+  { kind: 'small', text: 'TODOS LOS DERECHOS RESERVADOS' },
 ];
 const H: Record<Line['kind'], number> = { logo: 70, head: 22, name: 15, small: 11, gap: 20, cast: 30 };
 const SPEED = 0.55;
