@@ -40,6 +40,7 @@ SOURCES = {
     'martin2': ('assets/fighter-martin-v2.webp', 'pure'),
     'selu2': ('assets/fighter-selu-v2.webp', 'pure'),
     'tiza2': ('assets/fighter-tiza-v2.webp', 'pure'),
+    'cheza2': ('assets/fighter-cheza-v2.webp', 'strict'),  # parches verdes en el pantalón: nada de despill
 }
 
 # fila: (fuente, y0, y1, x0, x1, nframes, escala)
@@ -198,6 +199,8 @@ FIGHTERS = {
             'punch': [0, 1, 2, 3, 3, 4],
         },
     },
+    # Cheza: solo tiene lámina v2 (V2['cheza']); de aquí sale únicamente el retrato.
+    'cheza': {'portrait': ('cheza2', 20, 78, 258, 322), 'rows': {}},
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -236,6 +239,7 @@ TARGET = {
     'canijo': {'idle': 131.0, 'walk': 134.0, 'punch': 128.8, 'kick': 128.8, 'jump': 105.3, 'jumpkick': 104.2, 'hit': 120.4},
     'bizcocho': {'idle': 127.0, 'walk': 136.0, 'punch': 125.4, 'kick': 123.2, 'jump': 91.5, 'jumpkick': 91.5, 'hit': 107.9},
     'heredero': {'idle': 142.0, 'walk': 142.5, 'punch': 141.6, 'kick': 141.6, 'jump': 95.9, 'jumpkick': 101.8, 'hit': 125.2},
+    'cheza': {'idle': 136.0, 'walk': 137.0, 'punch': 134.0, 'kick': 134.0, 'jump': 95.0, 'jumpkick': 100.0, 'hit': 118.0},
     'tiza': {'idle': 155.2, 'walk': 162.1, 'punch': 135.0, 'kick': 135.0, 'jump': 109.5, 'jumpkick': 109.5, 'hit': 123.0},
 }
 # anims: nombre del juego -> (grupo de la lámina, índices de sus frames). Sin entrada: el grupo tal cual.
@@ -291,6 +295,12 @@ V2 = {
         'intro': ('intro', [1, 1, 2, 2, 3, 3]),        # el primero es el melenudo solo y de espaldas
     }},
     'tiza': {'src': 'tiza2', 'panels': BASE8},
+    # Cheza: en los tres primeros frames de HIT la chispa dibujada le tapa la cara, así que el golpe recibido usa
+    # solo los del retroceso. El detector de chispas confunde su cara pintada de blanco con una y se comería el
+    # último frame del KO: en esas dos filas no se pasa ('keep_spark'). En la fuente se ha borrado el rótulo CHEZA.
+    'cheza': {'src': 'cheza2', 'panels': BASE8, 'keep_spark': ['hit', 'ko'], 'anims': {
+        'hit': ('hit', [3, 3, 4, 4, 5, 5]),
+    }},
 }
 
 _cache = {}
@@ -569,7 +579,7 @@ def v2_rows(name, cfg, v2, raw_dir=None):
         if anim not in BASE8: real.append(anim)
     legacy_names = set(legacy)
     for anim in ('hit', 'ko'):
-        if anim in rows:
+        if anim in rows and anim not in v2.get('keep_spark', []):
             rows[anim] = despark_row(rows[anim])
     rc = v2.get('recolor')
     if rc:

@@ -22,6 +22,7 @@ FIGHTERS = {  # id: (nombre hablado, especial hablado)
     'canijo': ('Canijo', 'Eruto'),
     'bizcocho': ('Biscocho', 'Quejío'),
     'heredero': ('Heredero', 'Copla afilá'),
+    'cheza': ('Cheza', 'Papelillo'),
     'tiza': ('el Tío de la Tisa', 'Tisaso'),
 }
 

@@ -451,6 +451,19 @@ export class Renderer {
         for (let i = 0; i < n; i++) note(-i * s * 0.9, Math.sin(t * 0.25 + i * 1.7) * s * 0.5, s * 0.36, i % 2 ? core : glow, kind === 'copla' && i === 0);
         break;
       }
+      case 'papelillos': { // puñado de papelillos de carnaval con una serpentina
+        const cols = ['#ff4fa8', '#ffd800', '#3cc8ff', '#7cff6b', '#ffffff', '#ff7a1a'], n = big ? 16 : 11;
+        c.strokeStyle = glow; c.lineWidth = 2; c.beginPath();
+        for (let xx = -s * 2.2; xx <= s * 0.6; xx += 2) { const yy = Math.sin(xx * 0.35 + t * 0.6) * s * 0.35; if (xx === -s * 2.2) c.moveTo(xx, yy); else c.lineTo(xx, yy); }
+        c.stroke();
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.39996, r = s * (0.25 + (i % 5) * 0.17), sp = Math.sin(t * 0.5 + i);
+          c.save(); c.translate(Math.cos(a + t * 0.12) * r - s * 0.2, Math.sin(a + t * 0.12) * r * 0.8); c.rotate(t * 0.3 + i);
+          c.fillStyle = cols[i % cols.length]; c.fillRect(-2.5, -1.5 * Math.abs(sp) - 0.5, 5, 3 * Math.abs(sp) + 1);
+          c.restore();
+        }
+        break;
+      }
       case 'quejio': { // ondas de sonido
         c.strokeStyle = core; c.lineCap = 'round';
         for (let i = 0; i < 4; i++) {

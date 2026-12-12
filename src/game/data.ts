@@ -105,7 +105,7 @@ export const STAGES: Record<StageId, { name: string; ambient: 'petals' | 'gulls'
 };
 
 /** Todos los luchadores (el último es el jefe final). */
-export const FIGHTER_IDS = ['chapa', 'ares', 'alba', 'martin', 'selu', 'canijo', 'bizcocho', 'heredero', 'tiza'] as const;
+export const FIGHTER_IDS = ['chapa', 'ares', 'alba', 'martin', 'selu', 'canijo', 'bizcocho', 'heredero', 'cheza', 'tiza'] as const;
 export type FighterId = (typeof FIGHTER_IDS)[number];
 /** Jefe final del arcade: es el último rival y no se puede elegir en el mapa. */
 export const BOSS: FighterId = 'tiza';
@@ -117,12 +117,12 @@ export const ROSTER: readonly FighterId[] = DEBUG ? FIGHTER_IDS : FIGHTER_IDS.fi
 /** Escenario del barrio de cada luchador (el suyo en el mapa de la selección). */
 export const HOME_STAGE: Record<FighterId, StageId> = {
   chapa: 'candelaria', ares: 'santamaria', alba: 'caleta', martin: 'falla', selu: 'plaza', canijo: 'caleta', bizcocho: 'rinconada',
-  heredero: 'zonafranca', tiza: 'tiza',
+  heredero: 'zonafranca', cheza: 'santamaria', tiza: 'tiza',
 };
 /** Luchadores secretos: en la selección y el VS salen como "?" y no se sabe quién es hasta el combate. Ahora ninguno; el mecanismo sigue disponible. */
 export const SECRET: ReadonlySet<FighterId> = new Set<FighterId>();
 
-export type ProjKind = 'onda' | 'viento' | 'ola' | 'sombrero' | 'notas' | 'nube' | 'quejio' | 'copla' | 'tiza';
+export type ProjKind = 'onda' | 'viento' | 'ola' | 'sombrero' | 'notas' | 'nube' | 'quejio' | 'copla' | 'papelillos' | 'tiza';
 
 export interface FighterDef {
   id: FighterId;
@@ -200,6 +200,12 @@ export const FIGHTERS: Record<FighterId, FighterDef> = {
     id: 'heredero', name: 'HEREDERO', title: 'DEL LEVANTE', maxHp: 138, walk: 2.6, jumpV: 11.0, jumpVx: 3.0, power: 1.0,
     specialName: 'COPLA AFILA', proj: { speed: 5.8, damage: 10, core: '#e8fff4', glow: '#2fd08a', size: 14, kind: 'copla' },
     stats: { fuerza: 3, velocidad: 4, tecnica: 4, aguante: 3 }, moves: scaleMoves(0.92, 1.0),
+  },
+  // Carnavalesco y artista de calle: chistera con flores, cara pintada y ropa de remiendos. Equilibrado y algo ligero.
+  cheza: {
+    id: 'cheza', name: 'CHEZA', title: 'EL CARNAVALESCO', maxHp: 140, walk: 2.5, jumpV: 10.9, jumpVx: 2.9, power: 1.0,
+    specialName: 'PAPELILLOS', proj: { speed: 5.0, damage: 11, core: '#fff6b0', glow: '#ff4fa8', size: 15, kind: 'papelillos' },
+    stats: { fuerza: 3, velocidad: 4, tecnica: 3, aguante: 3 }, moves: scaleMoves(0.97, 1.0),
   },
   // Jefe final: el maestro de la chirigota con bombín. Empuje elegante, mucha presencia y golpes que duelen.
   tiza: {
