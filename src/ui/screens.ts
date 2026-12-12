@@ -203,6 +203,8 @@ export const HOMES: Record<FighterId, { x: number; y: number; place: string }> =
   bizcocho: { x: 1450, y: 930, place: 'EN ALTA MAR' },
   // entrada de Cádiz por tierra, tras Puertas de Tierra
   heredero: { x: 1240, y: 748, place: 'ZONA FRANCA' },
+  // vecino de Ares en Santa María (un poco al lado para que se pueda tocar cada punto)
+  cheza: { x: 1115, y: 780, place: 'BARRIO DE SANTA MARIA' },
   // jefe final: su plaza está en La Viña (solo sale en el mapa con ?debug)
   tiza: { x: 505, y: 615, place: 'LA VIÑA' },
 };
@@ -725,6 +727,11 @@ export const WIN_QUOTES: Record<FighterId, string[]> = {
     'TE HE CANTADO LAS CUARENTA CON COPLA AFILA.',
     'DEL LEVANTE HEREDE EL SALERO. EL TUYO SE LO LLEVO EL VIENTO.',
   ],
+  cheza: [
+    'EN SANTA MARIA SE PELEA CON LA CARA PINTA Y EL ARTE POR DELANTE.',
+    'TE HE SACAO UN TANGO, QUILLO: SE LLAMA "EL QUE NO LLEGO A FEBRERO".',
+    'MAS REMIENDOS LLEVO YO EN EL PANTALON QUE GOLPES HAS DADO TU.',
+  ],
   bizcocho: [
     'EN MI BARCO SE PELEA A COMPAS. TU HAS IDO A CONTRATIEMPO.',
     'ESTE QUEJIO NO TE LO QUITA NI EL LEVANTE, PICHA.',
@@ -789,7 +796,7 @@ export function drawContinue(r: Renderer, winnerId: FighterId, loserId: FighterI
   const slide = Math.max(0, 1 - Math.min(t, overT >= 0 ? 99 : t) / 14) ** 2;
   const bw = 232, bh = 172, by = 66;
   framedImage(r, r.assets.portrait[winnerId], 56 - slide * 320, by, bw, bh, grey * 0.6);
-  framedImage(r, r.assets.defeated[loserId], VW - 56 - bw + slide * 320, by, bw, bh, grey);
+  framedImage(r, r.assets.defeated[loserId] ?? r.assets.portrait[loserId], VW - 56 - bw + slide * 320, by, bw, bh, grey);
   if (slide === 0) {
     r.text(FIGHTERS[winnerId].name, 56 + bw / 2, by + bh + 14, 9, '#ffd800');
     r.text(FIGHTERS[loserId].name, VW - 56 - bw / 2, by + bh + 14, 9, '#8a8fa8');
@@ -889,6 +896,7 @@ const ENDINGS: Record<string, string[]> = {
   canijo: ['CANIJO VUELVE A SU BARCO ENTRE ERUCTOS.', 'NADIE SABE DE DONDE VINO, PERO CADIZ', 'YA NO OLVIDARA AL OGRO DE ALTA MAR.'],
   bizcocho: ['BIZCOCHO CANTA EN LA PLAZA DE LA RINCONADA.', 'SU QUEJIO DE CAMPEON SE OYE HASTA EL PUERTO.', 'OLE Y OLE, QUE PA ESO ES EL CANTAOR.'],
   heredero: ['EL HEREDERO DEL LEVANTE SE SUBE AL MURO.', 'SU COPLA AFILA YA ES LEYENDA EN LA ZONA FRANCA', 'Y EL LEVANTE SOPLA A SU FAVOR.'],
+  cheza: ['CHEZA SE QUITA LA CHISTERA EN SANTA MARIA.', 'SACA LAS FLORES, LOS PAPELILLOS Y UNA COPLA', 'Y TODO EL BARRIO CANTA CON EL HASTA FEBRERO.'],
   tiza: ['EL TIO DE LA TIZA SIGUE SIENDO EL MAESTRO.', 'NADIE LE QUITA LA PLAZA NI EL BOMBIN.', 'LA CHIRIGOTA VUELVE A SER SUYA.'],
 };
 export function drawEnding(r: Renderer, id: FighterId, t: number, touch: boolean) {

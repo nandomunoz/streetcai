@@ -23,6 +23,7 @@ const STYLE: Record<string, Style> = {
   canijo: { aggro: 1.1, special: 0.85, keepAway: 0.8, sweep: 0.8, grab: 1.1 }, // presiona y agarra
   bizcocho: { aggro: 1, special: 1.2, keepAway: 1, sweep: 1, grab: 1 },
   heredero: { aggro: 1, special: 1.35, keepAway: 1.3, sweep: 1.2, grab: 0.8 }, // se aleja y lanza
+  cheza: { aggro: 1.05, special: 1.15, keepAway: 1, sweep: 1.1, grab: 1 }, // pícaro: amaga y lanza papelillos
   tiza: { aggro: 1.1, special: 1.1, keepAway: 0.9, sweep: 1.1, grab: 1.3 },  // castiga
 };
 const NEUTRAL: Style = { aggro: 1, special: 1, keepAway: 1, sweep: 1, grab: 1 };

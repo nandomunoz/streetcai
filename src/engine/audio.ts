@@ -13,7 +13,7 @@ const STYLES: Record<string, MusicStyle> = {
   tiza: { bpm: 156, tr: -3, claps: [2, 4, 10, 12], bass: 'sawtooth', lead: -12 },        // jefe final
 };
 /** Tono de los gritos de cada luchador (semitonos respecto a un grito medio). */
-const VOICE_PITCH: Record<string, number> = { chapa: -3, ares: 0, alba: -5, martin: -2, selu: 2, canijo: -8, bizcocho: 1, heredero: 5, tiza: -6 };
+const VOICE_PITCH: Record<string, number> = { chapa: -3, ares: 0, alba: -5, martin: -2, selu: 2, canijo: -8, bizcocho: 1, heredero: 5, cheza: 3, tiza: -6 };
 
 export type Sfx = 'punch' | 'kick' | 'heavy' | 'block' | 'jump' | 'land' | 'whoosh' | 'ko' | 'special' | 'select' | 'start' | 'win' | 'fall' | 'guardbreak' | 'tick' | 'gameover' | 'coin';
 
@@ -67,6 +67,7 @@ export class AudioManager {
       case 'ola': this.burst(500, 0.6, 0.7); this.burst(2500, 0.4, 0.2, 'highpass', t + 0.1); break;
       case 'sombrero': for (let i = 0; i < 4; i++) this.burst(2000, 0.05, 0.25, 'bandpass', t + i * 0.07); break;
       case 'notas': case 'copla': [0, 4, 7].forEach((s, i) => this.tone('square', N(s + (kind === 'copla' ? 5 : 0)), N(s + (kind === 'copla' ? 5 : 0)), 0.1, 0.12, t + i * 0.07)); break;
+      case 'papelillos': for (let i = 0; i < 5; i++) this.burst(3000 + i * 600, 0.05, 0.2, 'bandpass', t + i * 0.04); this.tone('square', N(7), N(12), 0.18, 0.1); break;
       case 'quejio': this.tone('sawtooth', N(-2), N(1), 0.45, 0.16); this.tone('sine', N(10), N(12), 0.45, 0.1); break;
       case 'nube': this.tone('sawtooth', 90, 55, 0.5, 0.35); this.burst(250, 0.5, 0.6); break;
       case 'tiza': this.tone('square', 1800, 2400, 0.08, 0.1); this.burst(5000, 0.12, 0.25, 'highpass', t + 0.02); break;
