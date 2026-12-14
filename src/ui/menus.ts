@@ -326,40 +326,45 @@ export function drawHowto(r: Renderer, step: number, t: number, inp: Input, keys
 }
 
 // ---------- Fase de bonus ----------
-interface Chip { x: number; y: number; vx: number; vy: number; a: number; va: number; life: number; kind: 0 | 1 }
+/** Trozo que salta del barco: un recorte (sx, sy, w, h) del fotograma intacto, o un salvavidas (ring). */
+interface Chip { x: number; y: number; vx: number; vy: number; a: number; va: number; life: number; ring: boolean; sx: number; sy: number; w: number; h: number }
 let chips: Chip[] = [];
-/** Posición de cada barril de la pila (desde abajo; se rompen de arriba abajo). */
-const PILE: [number, number][] = [[-36, 0], [0, 0], [36, 0], [-18, 40], [18, 40], [0, 80]];
+/** Tira del vaporcito (public/assets/ui/vaporcito.webp): fotogramas de igual tamaño, proa a la izquierda. */
+/** BOAT_HALF: mitad del casco intacto, para centrarlo en BONUS_X. */
+const BOAT_FRAMES = 17, BOAT_W = 371, BOAT_H = 201, BOAT_WATER = 196, BOAT_HALF = 139;
+/** Fotogramas mientras aguanta (0 = intacto) y los del hundimiento final, con humo. */
+const BOAT_ALIVE = 13;
 export function resetBonusFx() { chips = []; }
 export function bonusBreak(n: number, big: boolean) {
   for (let i = 0; i < n * (big ? 14 : 4); i++) {
-    chips.push({ x: BONUS_X + (Math.random() - 0.5) * 60, y: 40 + Math.random() * 70, vx: (Math.random() - 0.3) * 7, vy: 3 + Math.random() * 6, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.5, life: 80, kind: Math.random() < 0.2 ? 1 : 0 });
+    // trozos de casco, ventanas y cabina (zona maciza del barco intacto) y algún salvavidas
+    const w = 7 + Math.floor(Math.random() * 12), h = 5 + Math.floor(Math.random() * 10);
+    chips.push({
+      x: BONUS_X + (Math.random() - 0.5) * 200, y: 30 + Math.random() * 110, vx: (Math.random() - 0.3) * 7, vy: 3 + Math.random() * 6,
+      a: Math.random() * 6, va: (Math.random() - 0.5) * 0.5, life: 80, ring: Math.random() < 0.12,
+      sx: 30 + Math.floor(Math.random() * (230 - w)), sy: 100 + Math.floor(Math.random() * (85 - h)), w, h,
+    });
   }
 }
-function barrel(r: Renderer, x: number, y: number) {
-  const c = r.ctx, w = 34, h = 40;
-  c.fillStyle = '#000'; c.beginPath(); c.ellipse(x, y - h / 2, w / 2 + 2, h / 2 + 2, 0, 0, Math.PI * 2); c.fill();
-  c.fillRect(x - w / 2 - 1, y - h, w + 2, h);
-  const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-  g.addColorStop(0, '#5a2e12'); g.addColorStop(0.4, '#a8642c'); g.addColorStop(1, '#4a240c');
-  c.fillStyle = g; c.fillRect(x - w / 2 + 1, y - h + 1, w - 2, h - 2);
-  c.fillStyle = 'rgba(0,0,0,0.3)';
-  for (const sx of [-10, -3, 4, 11]) c.fillRect(x + sx, y - h + 2, 1, h - 4);
-  c.fillStyle = '#8a8a96'; c.fillRect(x - w / 2 + 1, y - h + 6, w - 2, 3); c.fillRect(x - w / 2 + 1, y - 9, w - 2, 3);
-  c.fillStyle = '#d0d0dc'; c.fillRect(x - w / 2 + 3, y - h + 6, w - 6, 1);
-  c.fillStyle = '#2a1408'; c.beginPath(); c.ellipse(x + 8, y - h / 2, 2, 2, 0, 0, Math.PI * 2); c.fill();
+function boatFrame(b: Bonus) {
+  if (b.result === 'win') return Math.min(BOAT_FRAMES - 1, BOAT_ALIVE + Math.floor(b.endT / 12));
+  return Math.min(BOAT_ALIVE - 1, Math.floor((1 - b.left) * BOAT_ALIVE));
 }
 export function drawBonusWorld(r: Renderer, b: Bonus, camX: number) {
-  const c = r.ctx, n = b.barrels, hit = b.hitT > 0;
+  const c = r.ctx, img = r.assets.boat, hit = b.hitT > 0;
   const sx = BONUS_X - camX + (hit ? (Math.random() - 0.5) * 4 : 0);
-  if (n > 0) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(sx, GROUND_Y + 2, 60, 6, 0, 0, Math.PI * 2); c.fill(); }
-  for (let i = 0; i < Math.min(n, BARRELS); i++) barrel(r, sx + PILE[i][0], GROUND_Y - PILE[i][1]);
+  if (img) {
+    const f = boatFrame(b);
+    c.drawImage(img, f * BOAT_W, 0, BOAT_W, BOAT_H, Math.round(sx - BOAT_HALF), Math.round(GROUND_Y + 3 - BOAT_WATER), BOAT_W, BOAT_H);
+  }
   for (const p of chips) {
     p.x += p.vx; p.y += p.vy; p.vy -= 0.35; p.a += p.va; p.life--;
     if (p.y < 0) { p.y = 0; p.vy *= -0.3; p.vx *= 0.6; p.va *= 0.5; }
     c.save(); c.translate(p.x - camX, GROUND_Y - p.y); c.rotate(p.a); c.globalAlpha = Math.min(1, p.life / 20);
-    if (p.kind) { c.strokeStyle = '#a0a0ac'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 9, 0, Math.PI * 1.3); c.stroke(); }
-    else { c.fillStyle = '#000'; c.fillRect(-7, -2.5, 14, 5); c.fillStyle = '#a8642c'; c.fillRect(-6, -1.5, 12, 3); }
+    if (p.ring) {
+      c.lineWidth = 3;
+      for (let k = 0; k < 4; k++) { c.strokeStyle = k % 2 ? '#f4f0e8' : '#d8261c'; c.beginPath(); c.arc(0, 0, 6, k * Math.PI / 2, (k + 1) * Math.PI / 2); c.stroke(); }
+    } else if (img) c.drawImage(img, p.sx, p.sy, p.w, p.h, -p.w / 2, -p.h / 2, p.w, p.h);
     c.restore();
   }
   chips = chips.filter((p) => p.life > 0);
@@ -372,14 +377,14 @@ export function drawBonusHud(r: Renderer, b: Bonus, score: number) {
   r.bigText(String(Math.max(0, b.time)).padStart(2, '0'), VW / 2, 38, 20);
   for (let i = 0; i < BARRELS; i++) {
     const x = VW / 2 + 50 + (i % 3) * 14, y = 26 + Math.floor(i / 3) * 14, on = i < b.barrels;
-    c.fillStyle = on ? '#a8642c' : '#333'; c.fillRect(x, y, 10, 11); c.fillStyle = on ? '#8a8a96' : '#222'; c.fillRect(x, y + 2, 10, 2);
+    c.fillStyle = on ? '#e8e4d8' : '#333'; c.fillRect(x, y, 10, 11); c.fillStyle = on ? '#1a1a22' : '#222'; c.fillRect(x, y + 7, 10, 4);
   }
   r.text(`${score} PTS`, VW / 2 - 70, 38, 7, '#fff');
   const m = b.m;
   if (m.phase === 'intro') {
-    r.bigText(m.phaseT < 70 ? '¡FASE DE BONUS!' : '¡ROMPE LOS BARRILES!', VW / 2, 150, m.phaseT < 70 ? 22 : 18);
+    r.bigText(m.phaseT < 70 ? '¡FASE DE BONUS!' : '¡HUNDE EL VAPORCITO!', VW / 2, 150, m.phaseT < 70 ? 22 : 18);
   } else if (b.result) {
-    r.bigText(b.result === 'win' ? '¡DESTROZADOS!' : '¡SE ACABO EL TIEMPO!', VW / 2, 140, 20);
+    r.bigText(b.result === 'win' ? '¡A PIQUE!' : '¡SE ACABO EL TIEMPO!', VW / 2, 140, 20);
     if (b.endT > 30) r.text(`BONUS +${b.points}`, VW / 2, 176, 12, YEL);
   }
 }

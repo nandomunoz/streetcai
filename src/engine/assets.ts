@@ -31,6 +31,8 @@ export class Assets {
   stages: Partial<Record<StageId, HTMLImageElement>> = {};
   /** Mapa de Cádiz de la pantalla de selección. */
   map: HTMLImageElement | null = null;
+  /** Vaporcito de la fase de bonus: tira de BOAT_FRAMES fotogramas (tools/extract_vaporcito.py). */
+  boat: HTMLImageElement | null = null;
   /** Fondo de la portada (Puerta de Tierra). */
   title!: HTMLImageElement;
 
@@ -46,6 +48,7 @@ export class Assets {
   }
 
   ensureMap() { return this.job('map', async () => { this.map = await loadImage(`${base}assets/ui/map-cadiz.webp`); }); }
+  ensureBoat() { return this.job('boat', async () => { this.boat = await loadImage(`${base}assets/ui/vaporcito.webp${V}`); }); }
   ensurePortrait(id: string) { return this.job('p:' + id, async () => { this.portrait[id] = await loadImage(`${base}assets/fighters/${id}/portrait.webp${V}`); }); }
   ensureDefeated(id: string) { return this.job('d:' + id, async () => { this.defeated[id] = await loadImage(`${base}assets/fighters/${id}/defeated.webp${V}`); }); }
   ensureStage(sid: StageId) { return this.job('s:' + sid, async () => { this.stages[sid] = await loadImage(`${base}assets/stages/${sid}/bg.webp`); }); }
@@ -67,7 +70,7 @@ export class Assets {
 
   /** Descarga en segundo plano, de dos en dos para no ahogar lo que se pida bajo demanda. */
   async warm(firstFighters: string[] = []) {
-    const queue: (() => Promise<void>)[] = [() => this.ensureMap()];
+    const queue: (() => Promise<void>)[] = [() => this.ensureMap(), () => this.ensureBoat()];
     for (const id of FIGHTER_IDS) queue.push(() => this.ensurePortrait(id));
     const fighters = [...new Set([...firstFighters, ...FIGHTER_IDS])];
     for (const id of fighters) queue.push(() => this.ensureFighter(id));
@@ -79,7 +82,7 @@ export class Assets {
 
   /** Todo de golpe (parámetros de prueba). */
   async all() {
-    await Promise.all([this.ensureMap(), ...FIGHTER_IDS.flatMap((id) => [this.ensurePortrait(id), this.ensureFighter(id), this.ensureDefeated(id)]), ...STAGE_IDS.map((s) => this.ensureStage(s))]);
+    await Promise.all([this.ensureMap(), this.ensureBoat(), ...FIGHTER_IDS.flatMap((id) => [this.ensurePortrait(id), this.ensureFighter(id), this.ensureDefeated(id)]), ...STAGE_IDS.map((s) => this.ensureStage(s))]);
   }
 }
 

@@ -18,7 +18,7 @@ Como en las recreativas de los 90:
 5. **Selección de luchador** (Esc vuelve al menú) y **VS**.
 6. **Arcade:**
    - **Mapa de viaje** antes de cada combate: un barco cruza Cádiz hasta el barrio del rival, con los vencidos tachados.
-   - **Fase de bonus** tras el 3.er y el 6.º combate: romper una pila de barriles en 30 s (`src/game/bonus.ts`).
+   - **Fase de bonus** tras el 3.er y el 6.º combate: destrozar el vaporcito en 30 s (`src/game/bonus.ts`).
    - **«¡NUEVO RETADOR!»:** durante un combate de arcade el J2 pulsa 2 (o START en su mando), elige luchador y pelea; si gana, sigue él el arcade desde el mismo rival.
 7. **Iniciales** (3 letras) si la puntuación entra en el top 5, y la tabla de **récords**.
 
