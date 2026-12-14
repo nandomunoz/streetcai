@@ -214,16 +214,32 @@ const shownTitle = (id: FighterId | 'random') => (id === 'random' ? 'UNO DISTINT
 /** AL AZAR: luchador que se muestra en este instante (las caras van pasando; off desfasa al J2). */
 export const cycleId = (t: number, off = 0): FighterId => ROSTER[(Math.floor(t / 9) + off) % ROSTER.length];
 /**
- * Caras en dos filas en el mar bajo la isla, entre La Caleta y el rótulo de Santa María (x 176-370). Al añadir
- * luchadores las filas ganan columnas (3 con 6, 4 con 7-8...) y las caras se encogen para caber.
+ * Caras en el mar bajo la isla, a la derecha del retrato grande: 4 por fila como mucho. Lo que no cabe queda en
+ * una ventana con pseudo-scroll: la fila de abajo asoma desvanecida para que se vea que hay más, y la ventana
+ * se desliza sola hasta la cara elegida (el resto de la pantalla no se mueve).
  */
-const CARD_GAP = 6, GRID_Y = 238, GRID_AREA_X = 176, GRID_AREA_W = 194;
-const CARD_COLS = Math.max(3, Math.ceil(ROSTER.length / 2));
-const CARD = Math.min(50, Math.floor((GRID_AREA_W - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS));
+const CARD_GAP = 6, GRID_Y = 238, GRID_AREA_X = 176, GRID_AREA_W = 224;
+export const CARD_COLS = Math.min(4, ROSTER.length);
+const CARD = Math.min(52, Math.floor((GRID_AREA_W - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS));
+const CARD_ROWS = Math.ceil(ROSTER.length / CARD_COLS), ROW_H = CARD + CARD_GAP;
+/** Ventana de las caras (hasta el borde de abajo) y altura del desvanecido en los bordes con más caras. */
+const VIEW_TOP = GRID_Y - 4, VIEW_BOT = VH - 2, FADE = 34;
+const MAX_SCROLL = Math.max(0, CARD_ROWS * ROW_H - CARD_GAP - (VIEW_BOT - GRID_Y - 2));
+let gridScroll = 0;
 const GRID_X = GRID_AREA_X + Math.floor((GRID_AREA_W - (CARD_COLS * CARD + (CARD_COLS - 1) * CARD_GAP)) / 2);
 const GRID_W = CARD_COLS * CARD + (CARD_COLS - 1) * CARD_GAP, GRID_CX = GRID_X + GRID_W / 2;
 const cardX = (i: number) => GRID_X + (i % CARD_COLS) * (CARD + CARD_GAP);
-const cardY = (i: number) => GRID_Y + Math.floor(i / CARD_COLS) * (CARD + CARD_GAP);
+const cardY = (i: number) => GRID_Y + Math.floor(i / CARD_COLS) * ROW_H - Math.round(gridScroll);
+/** Scroll que deja entera (y fuera del desvanecido) la fila de la cara elegida. */
+function scrollFor(id: FighterId | null) {
+  if (!id) return gridScroll;
+  const row = Math.floor(ROSTER.indexOf(id) / CARD_COLS), top = GRID_Y + row * ROW_H, bot = top + CARD;
+  const lo = row === CARD_ROWS - 1 ? VIEW_BOT - 2 : VIEW_BOT - FADE, hi = row === 0 ? GRID_Y : VIEW_TOP + FADE / 2;
+  let sc = gridScroll;
+  if (bot - sc > lo) sc = bot - lo;
+  if (top - sc < hi) sc = top - hi;
+  return Math.max(0, Math.min(MAX_SCROLL, sc));
+}
 /** Opciones (modo, dificultad, escenario) en la columna derecha, bajo los botones del sistema. */
 const OPT_W = 108, OPT_X = VW - 6 - OPT_W, OPT_Y = 24;
 /** Nombre del modo de juego elegido en el menú principal. */
@@ -235,7 +251,9 @@ let mapCursorInit = false;
 export function selectButtons(s: Settings): Button[] {
   const b: Button[] = [];
   ROSTER.forEach((id, i) => {
-    b.push({ x: cardX(i), y: cardY(i), w: CARD, h: CARD, label: '', action: 'char:' + id, kind: 'card', on: s.char === id || (s.twoPlayers && s.char2 === id) });
+    // solo la parte de la cara que se ve en la ventana se puede tocar
+    const y = cardY(i), y0 = Math.max(y, VIEW_TOP), y1 = Math.min(y + CARD, VIEW_BOT);
+    if (y1 - y0 > 6) b.push({ x: cardX(i), y: y0, w: CARD, h: y1 - y0, label: '', action: 'char:' + id, kind: 'card', on: s.char === id || (s.twoPlayers && s.char2 === id) });
     const [hx, hy] = mapPt(HOMES[id].x, HOMES[id].y);
     b.push({ x: hx - 12, y: hy - 12, w: 24, h: 24, label: '', action: 'char:' + id, kind: 'home' });
   });
@@ -391,7 +409,7 @@ export function drawSelect(r: Renderer, s: Settings, touch: boolean) {
     r.text(st, OPT_X, OPT_Y + 82, st.length > 21 ? 4 : 5, '#ffd800', 'left');
   }
   if (!touch) {
-    if (!s.twoPlayers) r.text('A/D: ELEGIR LUCHADOR', OPT_X, OPT_Y + 98, 5, '#9ab0ff', 'left');
+    if (!s.twoPlayers) r.text('WASD: ELEGIR LUCHADOR', OPT_X, OPT_Y + 98, 5, '#9ab0ff', 'left');
     r.text('E: CAMBIAR ESCENARIO', OPT_X, OPT_Y + (s.twoPlayers ? 98 : 108), 5, '#9ab0ff', 'left');
     r.text('ESC: VOLVER AL MENU', OPT_X, OPT_Y + (s.twoPlayers ? 108 : 118), 5, '#9ab0ff', 'left');
   }
@@ -406,18 +424,65 @@ export function drawSelect(r: Renderer, s: Settings, touch: boolean) {
   // fila de caras
   const head = s.twoPlayers && touch ? `TOCA UN RETRATO PARA ELEGIR ${s.pickTurn ? '2P' : '1P'}` : 'ELIGE TU LUCHADOR';
   r.text(head, GRID_CX, GRID_Y - 8, 6, s.twoPlayers && touch ? (s.pickTurn ? COL_J2 : COL_J1) : '#fff', 'center', '#000');
-  for (const b of bs) {
-    if (b.kind !== 'card') continue;
-    const id = b.action.slice(5) as FighterId;
-    const p1 = !s.rnd[0] && s.char === id, p2 = s.twoPlayers && !s.rnd[1] && s.char2 === id;
-    c.fillStyle = '#000'; c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
-    if (SECRET.has(id)) r.drawSecret(b.x, b.y, b.w); else r.drawPortrait(id, b.x, b.y, b.w);
-    if (!p1 && !p2) { c.fillStyle = 'rgba(0,0,30,0.45)'; c.fillRect(b.x, b.y, b.w, b.h); }
-    if (p1) { drawCorners(r, b.x - 3, b.y - 3, b.w + 6, b.h + 6, blink ? '#fff' : COL_J1, 9); r.text(s.twoPlayers ? '1P' : 'TU', b.x + 9, b.y + 7, 6, COL_J1); }
-    if (p2) { drawCorners(r, b.x - 1, b.y - 1, b.w + 2, b.h + 2, blink ? '#fff' : COL_J2, 7); r.text('2P', b.x + b.w - 9, b.y + 7, 6, COL_J2); }
-  }
+  drawCardGrid(r, s, blink, players);
   for (const b of bs) if (b.kind === 'rand') drawRandomTile(r, b, t, s.rnd[0], s.twoPlayers && s.rnd[1], s.twoPlayers, blink);
   for (const b of bs) if (b.kind === 'btn') drawFightButton(r, b, touch);
+}
+
+/** Lienzo aparte para la ventana de caras (se desvanece por los bordes con destination-out). */
+let gridCanvas: HTMLCanvasElement | null = null;
+/** Caras en su ventana con pseudo-scroll: se deslizan hasta la elegida y se desvanecen donde hay más. */
+function drawCardGrid(r: Renderer, s: Settings, blink: boolean, players: [FighterId, string, string][]) {
+  // la ventana sigue a la cara del jugador que está eligiendo (en 2P, la del turno)
+  const who = s.twoPlayers ? s.pickTurn : 0;
+  const target = scrollFor(s.rnd[who] ? null : players[who]?.[0] ?? null);
+  gridScroll += (target - gridScroll) * 0.25;
+  if (Math.abs(target - gridScroll) < 0.5) gridScroll = target;
+
+  const main = r.ctx;
+  if (!gridCanvas || gridCanvas.width !== r.canvas.width || gridCanvas.height !== r.canvas.height) {
+    gridCanvas = document.createElement('canvas'); gridCanvas.width = r.canvas.width; gridCanvas.height = r.canvas.height;
+  }
+  const off = gridCanvas.getContext('2d')!;
+  off.setTransform(1, 0, 0, 1, 0, 0); off.clearRect(0, 0, gridCanvas.width, gridCanvas.height);
+  off.setTransform(main.getTransform()); off.imageSmoothingEnabled = main.imageSmoothingEnabled;
+  r.ctx = off;
+  try {
+    ROSTER.forEach((id, i) => {
+      const x = cardX(i), y = cardY(i);
+      if (y + CARD < VIEW_TOP - 4 || y > VIEW_BOT + 4) return;
+      const p1 = !s.rnd[0] && s.char === id, p2 = s.twoPlayers && !s.rnd[1] && s.char2 === id;
+      off.fillStyle = '#000'; off.fillRect(x - 2, y - 2, CARD + 4, CARD + 4);
+      if (SECRET.has(id)) r.drawSecret(x, y, CARD); else r.drawPortrait(id, x, y, CARD);
+      if (!p1 && !p2) { off.fillStyle = 'rgba(0,0,30,0.45)'; off.fillRect(x, y, CARD, CARD); }
+      if (p1) { drawCorners(r, x - 3, y - 3, CARD + 6, CARD + 6, blink ? '#fff' : COL_J1, 9); r.text(s.twoPlayers ? '1P' : 'TU', x + 10, y + 8, 7, COL_J1); }
+      if (p2) { drawCorners(r, x - 1, y - 1, CARD + 2, CARD + 2, blink ? '#fff' : COL_J2, 7); r.text('2P', x + CARD - 10, y + 8, 7, COL_J2); }
+    });
+    // recorte de la ventana y degradado a transparente donde quedan caras fuera
+    off.globalCompositeOperation = 'destination-out';
+    off.fillStyle = '#000';
+    off.fillRect(GRID_X - 12, VIEW_TOP - 60, GRID_W + 24, 60);
+    off.fillRect(GRID_X - 12, VIEW_BOT, GRID_W + 24, 60);
+    const fade = (y0: number, y1: number) => {
+      const g = off.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      off.fillStyle = g; off.fillRect(GRID_X - 12, Math.min(y0, y1), GRID_W + 24, Math.abs(y1 - y0));
+    };
+    if (gridScroll < MAX_SCROLL - 0.5) fade(VIEW_BOT - FADE, VIEW_BOT);
+    if (gridScroll > 0.5) fade(VIEW_TOP + FADE / 2, VIEW_TOP);
+    off.globalCompositeOperation = 'source-over';
+  } finally { r.ctx = main; }
+  main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.drawImage(gridCanvas, 0, 0); main.restore();
+  // flechitas que laten indicando que hay más caras
+  const bob = Math.sin(r.time * 0.15) * 2;
+  const arrow = (y: number, d: 1 | -1) => {
+    for (const [col, k] of [['#000', 2], ['#ffd800', 0]] as const) {
+      main.fillStyle = col; main.beginPath();
+      main.moveTo(GRID_CX - 6 - k, y - d * (4 + k)); main.lineTo(GRID_CX + 6 + k, y - d * (4 + k)); main.lineTo(GRID_CX, y + d * (3 + k)); main.fill();
+    }
+  };
+  if (gridScroll < MAX_SCROLL - 0.5) arrow(VIEW_BOT - 8 + bob, 1);
+  if (gridScroll > 0.5) arrow(VIEW_TOP + 6 - bob, -1);
 }
 
 /** Casilla AL AZAR: las caras pasando en el cuadrado de la izquierda y el rótulo a la derecha. */

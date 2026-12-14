@@ -10,7 +10,7 @@ import { Match } from './game/match';
 import { Input, emptyInput } from './game/fighter';
 import { Bonus } from './game/bonus';
 import { Renderer } from './render/renderer';
-import { ENDING_FRAMES, drawEnding, CHAMPION_FRAMES, CONTINUE_FROM, CONTINUE_SECOND, drawChampion, STAGE_CHOICES, Settings, VERSUS_FRAMES, continueButtons, drawContinue, randomQuote, drawDemoOverlay, drawPause, drawResult, drawSelect, drawTitle, drawVersus, freezeTitleIntro, skipTitleIntro, titleIntroPlaying, hitButton, pauseButtons, resultButtons, selectButtons, shownName } from './ui/screens';
+import { ENDING_FRAMES, drawEnding, CHAMPION_FRAMES, CONTINUE_FROM, CONTINUE_SECOND, drawChampion, STAGE_CHOICES, Settings, VERSUS_FRAMES, continueButtons, drawContinue, randomQuote, CARD_COLS, drawDemoOverlay, drawPause, drawResult, drawSelect, drawTitle, drawVersus, freezeTitleIntro, skipTitleIntro, titleIntroPlaying, hitButton, pauseButtons, resultButtons, selectButtons, shownName } from './ui/screens';
 import { isTouchDevice, setupTouch } from './ui/touch';
 import { STAFF_FRAMES, drawStaffRoll } from './ui/staffroll';
 import { bestScore, loadRecords, matchPoints, rankOf, saveRecord } from './ui/records';
@@ -444,6 +444,18 @@ async function boot() {
     else { settings.rnd[who] = false; if (who === 0) settings.char = id; else settings.char2 = id; }
     audio.play('select');
   };
+  /** Subir o bajar una fila en la rejilla de caras (de AL AZAR, abajo va a la primera fila). */
+  const moveCursorRow = (who: 0 | 1, dir: 1 | -1) => {
+    if (challenge && who === 0) return;
+    const cur = settings.rnd[who] ? 'random' : who === 0 ? settings.char : settings.char2;
+    if (cur === 'random') return;
+    const i = ROSTER.indexOf(cur), rows = Math.ceil(ROSTER.length / CARD_COLS), row = Math.floor(i / CARD_COLS) + dir;
+    if (row < 0 || row >= rows) return;
+    // a la última fila, que puede estar incompleta: la cara más cercana por debajo
+    const id = ROSTER[Math.min(ROSTER.length - 1, row * CARD_COLS + (i % CARD_COLS))];
+    if (who === 0) settings.char = id; else settings.char2 = id;
+    audio.play('select');
+  };
   /** Un luchador al azar distinto de los indicados. */
   const roll = (...not: FighterId[]): FighterId => {
     const ok = ROSTER.filter((id) => !not.includes(id));
@@ -593,6 +605,10 @@ async function boot() {
       else if (k === 'KeyD' || (!two && k === 'ArrowRight')) moveCursor(0, 1);
       else if (two && k === 'ArrowLeft') moveCursor(1, -1);
       else if (two && k === 'ArrowRight') moveCursor(1, 1);
+      else if (k === 'KeyW' || (!two && k === 'ArrowUp')) moveCursorRow(0, -1);
+      else if (k === 'KeyS' || (!two && k === 'ArrowDown')) moveCursorRow(0, 1);
+      else if (two && k === 'ArrowUp') moveCursorRow(1, -1);
+      else if (two && k === 'ArrowDown') moveCursorRow(1, 1);
       else if (k === 'KeyE') act('stage:' + STAGE_CHOICES[(STAGE_CHOICES.indexOf(settings.stage as 'home') + 1) % STAGE_CHOICES.length]);
       else if (k === 'Enter' || k === 'Space') act('fight');
       else if (k === 'Escape') { if (challenge) cancelChallenge(); else setScreen('menu'); }
@@ -631,6 +647,7 @@ async function boot() {
     if (screen === 'fight') { if (paused && a === 'ok') act('resume'); else if (paused && a === 'back') act('menu'); return; }
     if (screen === 'select') {
       if (a === 'left' || a === 'right') { moveCursor(two ? settings.pickTurn : 0, a === 'left' ? -1 : 1); return; }
+      if (a === 'up' || a === 'down') { moveCursorRow(two ? settings.pickTurn : 0, a === 'up' ? -1 : 1); return; }
       if (a === 'mode' || a === 'diff') return;
       // 2 jugadores: el primer OK confirma al J1 y pasa el cursor al J2; ATRAS vuelve al J1
       if (two && a === 'ok' && settings.pickTurn === 0 && !challenge) { settings.pickTurn = 1; audio.play('select'); return; }
@@ -916,6 +933,11 @@ async function boot() {
     }
     if (frozenAt >= 0) fightFrozen = true; else { demoAi = new AI(2); ai = new AI(2); }
     draw();
+  } else if (params.get('screen') === 'select') {
+    // Pruebas: ?screen=select[&char=<luchador>] abre la selección con ese luchador elegido
+    const cp = params.get('char') as FighterId;
+    if (FIGHTER_IDS.includes(cp)) settings.char = cp;
+    setScreen('select');
   } else if (params.get('screen') === 'continue') {
     // Pruebas: ?screen=continue&lose=<luchador>[&ct=N] abre la cuenta atrás (ct la congela en el frame N).
     const lp = params.get('lose') as FighterId;
