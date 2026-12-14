@@ -1,15 +1,16 @@
-// Fase de bonus del arcade: romper una pila de barriles antes de que se acabe el tiempo.
+// Fase de bonus del arcade: destrozar el vaporcito antes de que se acabe el tiempo.
 // Por dentro es un combate normal contra un luchador invisible que no se mueve: sus golpes, cajas y
-// chispas son los de siempre; la pila se dibuja encima (ui/menus.ts) según la vida que le queda.
+// chispas son los de siempre; el barco se dibuja encima (ui/menus.ts) según la vida que le queda.
 import { FighterDef, STAGE_W } from './data';
 import { Input, emptyInput } from './fighter';
 import { Match } from './match';
 
 export const BONUS_TIME = 30;
 export const BONUS_HP = 300;
+/** Tramos de destrozo (cada uno suena y suelta astillas al romperse; casillas del marcador). */
 export const BARRELS = 6;
-/** Sitio de la pila (donde empieza el rival en un combate). */
-export const BONUS_X = STAGE_W / 2 + 110;
+/** Sitio del barco: en el centro, algo a la derecha para que el luchador quepa delante de la proa. */
+export const BONUS_X = STAGE_W / 2 + 20;
 /** Frames que se queda el resultado en pantalla antes de seguir. */
 const END_FRAMES = 170;
 
@@ -19,17 +20,19 @@ export class Bonus {
   private tick = 0;
   endT = 0;
   result: 'win' | 'lose' | null = null;
-  /** Barriles rotos en el último step (para las astillas y el sonido). */
+  /** Tramos rotos en el último step (para las astillas y el sonido). */
   justBroke = 0;
-  /** Frames de temblor de la pila tras un golpe. */
+  /** Frames de temblor del barco tras un golpe. */
   hitT = 0;
 
   constructor(def: FighterDef) {
     this.m = new Match(def, def);
     this.m.configure({ roundsToWin: 1, roundTime: 0 });
+    this.m.f[0].reset(BONUS_X - 200, 1);
+    this.m.f[1].reset(BONUS_X, -1);
     this.m.f[1].hp = BONUS_HP;
   }
-  /** Fracción de la pila que queda (1 = entera). */
+  /** Fracción del barco que queda (1 = entero). */
   get left() { return Math.max(0, this.m.f[1].hp) / BONUS_HP; }
   get barrels() { return Math.ceil(this.left * BARRELS - 1e-6); }
   get done() { return this.endT > END_FRAMES; }
@@ -40,7 +43,7 @@ export class Bonus {
     const m = this.m, b = m.f[1], before = this.barrels, hp0 = b.hp;
     const playing = m.phase === 'fight' && !this.result;
     m.step([playing ? inp : emptyInput(), emptyInput()]);
-    // la pila no se mueve ni cae: vuelve a su sitio (con la vida que le quede) tras cada golpe
+    // el barco no se mueve ni cae: vuelve a su sitio (con la vida que le quede) tras cada golpe
     if (!this.result && m.phase !== 'ko') {
       const hp = b.hp;
       if (b.state !== 'idle') { b.reset(BONUS_X, -1); b.hp = hp; }

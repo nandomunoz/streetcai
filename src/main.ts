@@ -275,11 +275,11 @@ async function boot() {
   };
   const openRecords = (hi: number, back: Screen) => { recHi = hi; recT = 0; recBack = back; setScreen('records'); };
 
-  /** Fase de bonus: romper los barriles con el luchador del J1. */
+  /** Fase de bonus: destrozar el vaporcito con el luchador del J1. */
   const startBonus = () => {
     const b = new Bonus(FIGHTERS[settings.rnd[0] ? roll() : settings.char]);
     bonus = b; match = b.m; ai = null; demoAi = null; paused = false; endT = 0;
-    fightStage = 'zonafranca'; void assets.ensureStage(fightStage);
+    fightStage = 'zonafranca'; void assets.ensureStage(fightStage); void assets.ensureBoat();
     r.resetFight(); r.hide = [false, true]; r.noHud = true; r.worldHook = (cx) => drawBonusWorld(r, b, cx);
     resetBonusFx();
     audio.play('start');
@@ -947,7 +947,7 @@ async function boot() {
       if (champFrozen) { for (let i = 1; i < Math.min(champT, CHAMPION_FRAMES); i++) drawChampion(r, match.f[0].def.id, match.f[1].def.id, ladder.length, i); draw(); }
     }
   } else if (params.get('screen') === 'bonus') {
-    // Pruebas: ?screen=bonus[&char=<luchador>][&ff=N] (con ff, un guion sencillo pega a los barriles N frames y se para)
+    // Pruebas: ?screen=bonus[&char=<luchador>][&ff=N] (con ff, un guion sencillo pega al vaporcito N frames y se para)
     const cp = params.get('char') as FighterId;
     if (FIGHTER_IDS.includes(cp)) settings.char = cp;
     newLadder(); startBonus();
